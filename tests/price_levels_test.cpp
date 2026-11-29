@@ -50,6 +50,10 @@ static Cursor afterAt(const PriceLevels& levels, Side side, const Cursor& cursor
     return (side == Side::buy) ? levels.after<Side::buy>(cursor) : levels.after<Side::sell>(cursor);
 }
 
+static bool bestWithinAt(const PriceLevels& levels, Side side, Price limit) {
+    return (side == Side::buy) ? levels.bestWithin<Side::buy>(limit) : levels.bestWithin<Side::sell>(limit);
+}
+
 static std::vector<Cursor> walk(const PriceLevels& levels, Side side) {
     std::vector<Cursor> found;
     for (Cursor cursor = bestAt(levels, side); cursor.level != nullptr && found.size() < WALK_LIMIT; cursor = afterAt(levels, side, cursor))
@@ -660,6 +664,57 @@ TEST_P(PriceLevelsTest, Walk_RemovingTheBestEachTime_NextOneTakesOver) {
 }
 
 // --------------------------
+// Best Within
+// --------------------------
+// An order of the other side trades with the best when its limit is at the best's index or below it
+TEST_P(PriceLevelsTest, BestWithin_BestInTheWindow_UpToItsPrice) {
+    addNode(side_, FIRST + 3, 5);
+    addNode(side_, FIRST, 5);
+
+    EXPECT_TRUE(bestWithinAt(levels_, side_, priceAt(FIRST)));
+    EXPECT_TRUE(bestWithinAt(levels_, side_, priceAt(FIRST + 3)));
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(FIRST + 4)));
+}
+
+TEST_P(PriceLevelsTest, BestWithin_BestInTheMap_UpToItsPrice) {
+    addNode(side_, 300, 5);
+    addNode(side_, 100, 5);
+
+    EXPECT_TRUE(bestWithinAt(levels_, side_, priceAt(0)));
+    EXPECT_TRUE(bestWithinAt(levels_, side_, priceAt(300)));
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(301)));
+}
+
+TEST_P(PriceLevelsTest, BestWithin_WindowAndMap_TheWindowDecides) {
+    addNode(side_, FIRST + 2, 5);
+    addNode(side_, 300, 5);
+
+    EXPECT_TRUE(bestWithinAt(levels_, side_, priceAt(FIRST + 2)));
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(FIRST + 3)));
+}
+
+TEST_P(PriceLevelsTest, BestWithin_NothingResting_IsFalse) {
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(0)));
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(LAST_INDEX)));
+}
+
+TEST_P(PriceLevelsTest, BestWithin_OnlyTheOtherSideRests_IsFalse) {
+    addNode(other_, FIRST + 5, 5);
+    addNode(other_, 6'000, 5);
+
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(0)));
+}
+
+TEST_P(PriceLevelsTest, BestWithin_BestRemoved_NextOneDecides) {
+    OrderNode* best = addNode(side_, FIRST + 6, 5);
+    addNode(side_, 200, 5);
+    levels_.remove(best);
+
+    EXPECT_TRUE(bestWithinAt(levels_, side_, priceAt(200)));
+    EXPECT_FALSE(bestWithinAt(levels_, side_, priceAt(201)));
+}
+
+// --------------------------
 // Outside rule
 // --------------------------
 TEST_P(PriceLevelsTest, OutsideRule_EveryState_Holds) {
@@ -903,6 +958,7 @@ protected:
         for (Side side : {side_, other_}) {
             EXPECT_EQ(bestAt(levels, side).level, nullptr);
             EXPECT_EQ(bestAt(levels, side).position, NONE);
+            EXPECT_FALSE(bestWithinAt(levels, side, priceAt(0)));
             for (Price index : {FIRST + 1, FIRST + 5, 100, 6'000, 0})
                 EXPECT_EQ(levels.levelOf(side, priceAt(index)), nullptr);
         }

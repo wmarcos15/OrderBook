@@ -60,6 +60,13 @@ private:
         else return outside_->asks;
     }
 
+    // A buy trades with the sells at or below its limit, a sell with the buys at or above it
+    template<Side side>
+    static bool isWithin(Price price, Price limit) {
+        if constexpr (side == Side::sell) return price <= limit;
+        else return price >= limit;
+    }
+
     static Cursor cursorAt(const auto& map, const auto& it) {
         if (it == map.end()) return {0, nullptr, Window::NONE};
         return {it->first, &it->second, Window::NONE};
@@ -221,6 +228,17 @@ public:
         // A moved-from book has no maps
         if (outside_ == nullptr) return {0, nullptr, Window::NONE};
         return cursorAt(mapOf<side>(), mapOf<side>().begin());
+    }
+
+    // Whether an order of the other side with this limit can trade with the best of the side, without building a cursor
+    template<Side side>
+    bool bestWithin(Price limit) const {
+        std::size_t position = window_.best<side>();
+        if (position != Window::NONE) return isWithin<side>(window_.priceOf(position), limit);
+
+        // A moved-from book has no maps
+        if (outside_ == nullptr || mapOf<side>().empty()) return false;
+        return isWithin<side>(mapOf<side>().begin()->first, limit);
     }
 
     template<Side side>

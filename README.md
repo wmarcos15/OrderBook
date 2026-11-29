@@ -576,7 +576,7 @@ include(FetchContent)
 FetchContent_Declare(
     orderbook
     GIT_REPOSITORY https://github.com/wmarcos15/OrderBook.git
-    GIT_TAG v2.3.0
+    GIT_TAG v2.3.1
 )
 
 FetchContent_MakeAvailable(orderbook)
@@ -721,7 +721,7 @@ OrderBook/
 │   ├── main.cpp                # the Usage example above, runnable
 │   └── lib/
 │       ├── types.hpp           # Price, Quantity, OrderID, Side, OrderType, SelfTradePolicy, OrderStatus
-│       ├── order.hpp / .cpp
+│       ├── order.hpp
 │       ├── orderbook.hpp / .cpp
 │       ├── pool.hpp            # detail::Pool: chunked slot pool with ASan poisoning (header only)
 │       ├── order_queue.hpp     # detail::OrderNode, OrderQueue, LevelData, Level: the intrusive level queue (header only)
