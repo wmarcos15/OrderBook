@@ -44,7 +44,7 @@ OPERATIONS = ["add_join", "cancel_tail", "ioc_best", "sweep_window_16", "window_
 REPLAY_PREFIX = "replay:"
 
 # Every measured loop is a function whose name starts with this, after its namespaces
-TIMED_FUNCTION = re.compile(r"(?:^|::)timed[A-Z]\w*\(")
+TIMED_FUNCTION = re.compile(r"(?:^|::)timed[A-Z]\w*(?:<.*>)?\(")
 
 # Seconds the driver gets to build its book before sampling starts
 WARMUP_SECONDS = 1.5
