@@ -1,6 +1,5 @@
 add_library(orderbook_lib
     lib/trade.cpp
-    lib/order.cpp
     lib/orderbook.cpp
 )
 
