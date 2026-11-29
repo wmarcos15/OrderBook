@@ -8,6 +8,8 @@
 #  define ASAN_UNPOISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
 #endif
 
+#include "bench_counters.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <memory>
@@ -46,6 +48,7 @@ private:
         chunks_.reserve(chunks_.size() + 1);
 
         auto chunk = std::make_unique<Slot[]>(ChunkSize);
+        ORDERBOOK_COUNT(poolChunks, 1);
 
         for (std::size_t i = 0; i + 1 < ChunkSize; ++i) {
             chunk[i].nextFree = &chunk[i + 1];

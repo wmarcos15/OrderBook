@@ -1,4 +1,5 @@
 #pragma once
+#include "bench_counters.hpp"
 #include "node_pool.hpp"
 #include "order_queue.hpp"
 #include "types.hpp"
@@ -89,13 +90,16 @@ private:
             std::size_t position = window_.positionOf(it->first);
             if (position == Window::NONE) return;
             window_.putLevel(side, position, it->second);
+            ORDERBOOK_COUNT(levelsMoved, 1);
         }
     }
 
     template<class Map>
     static void addOutside(Map& map, OrderNode* node) {
         // Can throw, and nothing has changed until it returns
-        Level& level = map.try_emplace(node->order.getPrice()).first->second;
+        auto result = map.try_emplace(node->order.getPrice());
+        ORDERBOOK_COUNT(mapLevels, result.second);
+        Level& level = result.first->second;
 
         node->level = &level.queue;
         node->levelData = &level.data;
@@ -188,10 +192,12 @@ public:
 
         forEachLeaving(newBase, [&](Side side, std::size_t position) {
             Price price = window_.priceOf(position);
+            ORDERBOOK_COUNT(levelsMoved, 1);
             if (side == Side::buy) window_.takeLevel(position, outside_->bids.find(price)->second);
             else window_.takeLevel(position, outside_->asks.find(price)->second);
         });
         window_.shiftTo(newBase);
+        ORDERBOOK_COUNT(windowMoves, 1);
         enter(Side::buy, outside_->bids);
         enter(Side::sell, outside_->asks);
 
