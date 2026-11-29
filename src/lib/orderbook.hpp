@@ -81,6 +81,8 @@ private:
 
     template<Side opposite>
     [[gnu::always_inline]] bool matchAgainst(Order& incoming, Price limit, OrderResult& result) {
+        // Most orders cross nothing, and this answers that without building a cursor
+        if (!levels_.bestWithin<opposite>(limit)) return true;
         detail::PriceLevels::Cursor best = levels_.best<opposite>();
         while (incoming.getRemainingQuantity() > 0) {
             if (best.level == nullptr || isBeyond<opposite>(best.price, limit)) break;
