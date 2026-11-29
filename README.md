@@ -645,7 +645,7 @@ cmake -DCMAKE_BUILD_TYPE=Release -S . -B build
 cmake --build build --parallel
 
 # 2. One library per version, into build-bench/libs
-benchmarks/build_libs.sh v1.0.0 v2.0.0 v2.1.0 v2.2.0 v2.2.1 v2.3.0 main=. main-labels=.:labels
+benchmarks/build_libs.sh v1.0.0 v2.0.0 v2.1.0 v2.2.0 v2.2.1 v2.3.0 v2.3.1 main=. main-labels=.:labels
 
 # 3. The replay inputs, into bench-inputs (asks before it builds)
 benchmarks/make_inputs.sh data bench-inputs
@@ -664,7 +664,7 @@ python3 benchmarks/report.py bench-data/<session>
 | Plan | What it is for |
 |---|---|
 | `smoke.json` | A few minutes. Two libraries, two rounds. Checks that everything works. |
-| `quick.json` | About 12 minutes. `main` against v2.3.0, check and speed only, 6 rounds, 2 samples a scenario. A first answer after a change; when the verdict is *run more*, use `full.json`. |
+| `quick.json` | About 12 minutes. `main` against v2.3.1, check and speed only, 6 rounds, 2 samples a scenario. A first answer after a change; when the verdict is *run more*, use `full.json`. |
 | `full.json` | Every release and `main`, on every input. |
 | `noise.json` | `main` against itself. Shows how much noise the machine has. |
 | `window.json` | `main` with window sizes 16,384, 32,768 and 65,536. |

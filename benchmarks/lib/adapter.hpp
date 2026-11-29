@@ -11,7 +11,7 @@
 #include <vector>
 
 // BENCH_API says which generation of the engine this library is built against:
-// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0 and main (price window)
+// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0, v2.3.1 and main (price window)
 #ifndef BENCH_API
 #error "BENCH_API must be 1, 2 or 3"
 #endif

@@ -157,7 +157,7 @@ class PlanValidation(unittest.TestCase):
     def test_the_quick_plan(self):
         folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plans")
         plan = run_session.load_plan(os.path.join(folder, "quick.json"))
-        self.assertEqual([lib["name"] for lib in plan["libs"]], ["v2.3.0", "main"])
+        self.assertEqual([lib["name"] for lib in plan["libs"]], ["v2.3.1", "main"])
         self.assertEqual(plan["rounds"], 6)
         for entry in plan["inputs"]:
             if "scenario" in entry:

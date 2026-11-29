@@ -6,7 +6,7 @@
 #   REV  = a git rev, or . for the working tree
 #   opt  = labels | reverse | shuffle=SEED | align64 | api=N
 # Standard set:
-#   build_libs.sh v1.0.0 v2.0.0 v2.1.0 v2.2.0 v2.2.1 v2.3.0 main=. main-labels=.:labels
+#   build_libs.sh v1.0.0 v2.0.0 v2.1.0 v2.2.0 v2.2.1 v2.3.0 v2.3.1 main=. main-labels=.:labels
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
