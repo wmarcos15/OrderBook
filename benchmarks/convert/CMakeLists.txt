@@ -38,3 +38,22 @@ add_executable(orderbook_itch2rpl itch_main.cpp)
 target_compile_options(orderbook_itch2rpl PRIVATE -Wall -Wextra)
 
 target_link_libraries(orderbook_itch2rpl PRIVATE bench_itch_convert)
+
+add_executable(bench_convert_tests
+    tests/sha256_test.cpp
+    tests/gz_reader_test.cpp
+    tests/fifo_book_test.cpp
+    tests/flow_stats_test.cpp
+    tests/itch_convert_test.cpp
+)
+
+target_include_directories(bench_convert_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+
+target_link_libraries(bench_convert_tests
+    PRIVATE
+    bench_itch_convert
+    GTest::gtest_main
+)
+
+include(GoogleTest)
+gtest_discover_tests(bench_convert_tests TEST_PREFIX convert.)
