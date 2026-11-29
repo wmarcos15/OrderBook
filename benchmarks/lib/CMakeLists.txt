@@ -2,6 +2,7 @@
 # has no bench_run_replay or bench_run_scenario
 file(GLOB BENCH_LIB_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/lib/*.cpp)
+file(GLOB BENCH_LIB_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/*_test.cpp)
 
 set(BENCH_LIB_INCLUDES
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -39,3 +40,63 @@ add_bench_lib(bench_lib_main_labels main-labels "labels"
     ORDERBOOK_BENCH_COUNTERS
     BENCH_LABELS
 )
+
+add_executable(bench_lib_tests
+    ${BENCH_LIB_SOURCES}
+    ${ENGINE_SOURCES}
+    ${BENCH_LIB_TEST_SOURCES}
+)
+
+target_include_directories(bench_lib_tests PRIVATE
+    ${BENCH_LIB_INCLUDES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests
+)
+
+target_compile_definitions(bench_lib_tests
+    PRIVATE
+    BENCH_API=3
+    BENCH_LIB_NAME="main"
+    BENCH_LIB_COMMIT="working-tree"
+    BENCH_LIB_FLAGS=""
+)
+
+target_compile_options(bench_lib_tests PRIVATE -Wall -Wextra)
+
+target_link_libraries(bench_lib_tests
+    PRIVATE
+    GTest::gtest_main
+)
+
+include(GoogleTest)
+gtest_discover_tests(bench_lib_tests TEST_PREFIX bench_lib.)
+
+# The same tests with the engine counters on, as in the labels library
+add_executable(bench_lib_labels_tests
+    ${BENCH_LIB_SOURCES}
+    ${ENGINE_SOURCES}
+    ${BENCH_LIB_TEST_SOURCES}
+)
+
+target_include_directories(bench_lib_labels_tests PRIVATE
+    ${BENCH_LIB_INCLUDES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests
+)
+
+target_compile_definitions(bench_lib_labels_tests
+    PRIVATE
+    BENCH_API=3
+    BENCH_LIB_NAME="main-labels"
+    BENCH_LIB_COMMIT="working-tree"
+    BENCH_LIB_FLAGS=""
+    ORDERBOOK_BENCH_COUNTERS
+    BENCH_LABELS
+)
+
+target_compile_options(bench_lib_labels_tests PRIVATE -Wall -Wextra)
+
+target_link_libraries(bench_lib_labels_tests
+    PRIVATE
+    GTest::gtest_main
+)
+
+gtest_discover_tests(bench_lib_labels_tests TEST_PREFIX bench_lib_labels.)
