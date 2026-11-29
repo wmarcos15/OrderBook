@@ -1,151 +1,200 @@
-// Runs one operation in a loop for a few seconds, so that a sampling profiler
-// can be attached to it. The loops are the ones in scenarios/, without Google
-// Benchmark around them.
-//
-// The benchmarks themselves are a poor target for a profiler: most of their run
-// is the setup that builds the book. Here every measured loop is in its own
-// function whose name starts with "timed", and that function is never inlined,
-// so breakdown.py can keep the samples under it and drop the rest.
-#include "orderbook.hpp"
-#include "workload.hpp"
+// Loops one scenario variant or a replay file for a few seconds, so that a sampling profiler can be
+// attached to it. The measured loops are the ones the libraries use for speed runs: each is in a
+// function whose name starts with "timed" and that is never inlined, so breakdown.py can keep the
+// samples under it and drop the rest (setup, the snapshot, the model that checks the results).
+#include "bench_abi.h"
+#include "input.hpp"
+#include "scenarios.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
+#include <memory>
 #include <string>
+#include <vector>
 
-using namespace orderbook;
 using Clock = std::chrono::steady_clock;
 
-#define NOINLINE __attribute__((noinline))
-
-constexpr std::uint32_t SEED = 42;
-constexpr std::uint64_t ADD_WORKLOAD_SIZE = 1'000'000;
-constexpr std::uint64_t CANCEL_WORKLOAD_SIZE = 2'000'000;
-
-constexpr OwnerID MAKER = 1;
-constexpr OwnerID TAKER = 2;
-constexpr std::int64_t RESTING_ORDERS = 128'000;
-constexpr std::int64_t MAX_SWEEP = 64;
-constexpr Price FIRST_PRICE = 1'000;
-constexpr Price MAX_PRICE = 1'000'000;
-constexpr Quantity ORDER_QTY = 100;
+extern "C" int bench_run_replay(const bench_job* job, bench_result* result);
 
 constexpr double DEFAULT_SECONDS = 5.0;
-
-// Keeps the results alive, as benchmark::DoNotOptimize does in the scenarios
-static volatile std::uint64_t tradeCount {0};
+constexpr std::size_t CHUNK_RECORDS = 1'048'576;
+constexpr std::uint64_t OPS_PER_SAMPLE = 100'000;
+constexpr std::uint64_t ENDLESS = 1'000'000'000'000;
 
 // --------------------------
-// addOrder: BM_AddOrder
+// Host
 // --------------------------
-NOINLINE static void timedAddOrders(OrderBook& book, const OrderSpecs& workload) {
-    for (const auto& spec : workload) {
-        auto result = spec.isMarket
-            ? book.addMarketOrder(spec.owner, spec.side, spec.qty)
-            : book.addOrder(spec.owner, spec.type, spec.side, spec.price, spec.qty);
 
-        tradeCount = tradeCount + result.trades.size();
+// What the library reaches through bench_host::ctx
+struct Context {
+    input::Input* input {nullptr};
+    std::vector<bench_record> buffer;
+    Clock::time_point end;
+    std::uint64_t ops {0};
+    std::string failure;
+};
+
+Context& context(void* ctx) {return *static_cast<Context*>(ctx);}
+
+// Reads one section; an input that fails ends the section and keeps the reason
+template<class Read>
+std::size_t readSection(void* ctx, const bench_record** out, Read read) {
+    Context& state = context(ctx);
+    if (!state.failure.empty()) return 0;
+
+    try {
+        std::size_t count = read(*state.input, state.buffer.data(), state.buffer.size());
+        *out = state.buffer.data();
+        return count;
+    } catch (const std::exception& error) {
+        state.failure = error.what();
+        return 0;
     }
 }
 
+std::size_t nextSnapshot(void* ctx, const bench_record** out) {
+    return readSection(ctx, out, [](input::Input& input, bench_record* buffer, std::size_t size) {
+        return input.readSnapshot(buffer, size);
+    });
+}
+
+std::size_t nextChunk(void* ctx, const bench_record** out) {
+    return readSection(ctx, out, [](input::Input& input, bench_record* buffer, std::size_t size) {
+        return input.readTimed(buffer, size);
+    });
+}
+
+int rewindInput(void* ctx) {return context(ctx).input->rewind() ? 0 : 1;}
+
+// The run ends when the time is up: the libraries stop with BENCH_MEMORY_CAP when this says no
+int timeLeft(void* ctx) {return Clock::now() < context(ctx).end ? 1 : 0;}
+
+std::uint64_t noFootprint(void*) {return 0;}
+
+void takeSample(void* ctx, const bench_sample* row) {context(ctx).ops += row->ops;}
+
+void dropBlocks(void*, const std::uint32_t*, std::size_t) {}
+void dropMemoryRow(void*, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t) {}
+
+void dropMessage(void*, const char*) {}
+
 // --------------------------
-// cancelOrder: BM_CancelOrderHit
+// Run
 // --------------------------
-NOINLINE static std::uint64_t restBuys(OrderBook& book, const OrderSpecs& workload) {
-    std::uint64_t restingCount {0};
-    for (const auto& spec : workload) {
-        if (spec.isMarket) continue;
 
-        book.addOrder(spec.owner, OrderType::GTC, Side::buy, spec.price, spec.qty);
-        ++restingCount;
-    }
-    return restingCount;
-}
-
-// The benchmark cancels the first half of its pool in ID order; so does this
-NOINLINE static void timedCancels(OrderBook& book, std::uint64_t restingCount) {
-    for (OrderID id {1}; id <= restingCount / 2; ++id) {
-        book.cancelOrder(id);
-    }
-}
-
-// --------------------------
-// Crossing order: BM_MatchOrder_Sweep
-// --------------------------
-NOINLINE static void buildLadder(OrderBook& book, std::int64_t ordersPerLevel) {
-    const std::int64_t ladderLevels = RESTING_ORDERS / ordersPerLevel;
-
-    for (std::int64_t level {0}; level < ladderLevels; ++level) {
-        Price price = FIRST_PRICE + static_cast<Price>(level);
-        for (std::int64_t i {0}; i < ordersPerLevel; ++i) {
-            book.addOrder(MAKER, OrderType::GTC, Side::sell, price, ORDER_QTY);
-        }
-    }
-}
-
-NOINLINE static void timedSweeps(OrderBook& book, std::int64_t levels, std::int64_t ordersPerLevel) {
-    const std::int64_t sweeps = RESTING_ORDERS / (levels * ordersPerLevel);
-    const Quantity sweepQty = static_cast<Quantity>(levels * ordersPerLevel) * ORDER_QTY;
-    const Price sweepLevels = static_cast<Price>(levels);
-
-    Price bestAsk = FIRST_PRICE;
-    for (std::int64_t i {0}; i < sweeps; ++i) {
-        Price limit = bestAsk + sweepLevels - 1;
-        auto result = book.addOrder(TAKER, OrderType::GTC, Side::buy, limit, sweepQty);
-
-        tradeCount = tradeCount + result.trades.size();
-        bestAsk += sweepLevels;
-    }
-}
-
-static void runSweeps(Clock::time_point end, std::int64_t levels, std::int64_t ordersPerLevel) {
-    while (Clock::now() < end) {
-        OrderBook book(BookConfig{.maxPrice = MAX_PRICE});
-        buildLadder(book, ordersPerLevel);
-        timedSweeps(book, levels, ordersPerLevel);
-    }
-}
-
-static int printUsage() {
-    std::cerr << "Usage: orderbook_profile <add|cancel|sweep-levels|sweep-orders> [seconds]\n";
+int printUsage() {
+    std::cerr << "Usage: orderbook_profile <scenario[@tag]|replay> <seconds> --input FILE [--window N]\n"
+            << "  scenario: a variant of lib/scenarios.cpp; --input is the background file\n"
+            << "  replay:   --input is the replay, played again from the start until the time is up\n";
     return EXIT_FAILURE;
 }
 
-int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) return printUsage();
+struct Options {
+    std::string operation;
+    double seconds {DEFAULT_SECONDS};
+    std::string inputPath;
+    std::uint32_t window {0};
+};
 
-    const std::string operation = argv[1];
-    const double seconds = (argc == 3) ? std::atof(argv[2]) : DEFAULT_SECONDS;
-    if (seconds <= 0) {
-        std::cerr << "ERROR: seconds must be greater than zero\n";
+bool parse(int argc, char** argv, Options& options) {
+    std::vector<std::string> positional;
+    for (int i {1}; i < argc; ++i) {
+        std::string argument = argv[i];
+        if (argument == "--input" && i + 1 < argc) options.inputPath = argv[++i];
+        else if (argument == "--window" && i + 1 < argc) options.window = static_cast<std::uint32_t>(std::atoi(argv[++i]));
+        else if (argument.rfind("--", 0) == 0) return false;
+        else positional.push_back(argument);
+    }
+
+    if (positional.empty() || positional.size() > 2 || options.inputPath.empty()) return false;
+
+    options.operation = positional[0];
+    if (positional.size() == 2) options.seconds = std::atof(positional[1].c_str());
+    return options.seconds > 0;
+}
+
+int main(int argc, char** argv) {
+    Options options;
+    if (!parse(argc, argv, options)) return printUsage();
+
+    std::unique_ptr<input::Input> input;
+    try {
+        input = input::open(options.inputPath);
+    } catch (const std::exception& error) {
+        std::cerr << "ERROR: " << error.what() << '\n';
         return EXIT_FAILURE;
     }
 
-    const auto duration = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
-    const Clock::time_point end = Clock::now() + duration;
+    std::vector<bench_book_config> books;
+    for (const bench_book_entry& entry : input->books())
+        books.push_back({input->header().tick, entry.min_price, entry.max_price, options.window});
 
-    if (operation == "add") {
-        const OrderSpecs workload = generateWorkload(ADD_WORKLOAD_SIZE, SEED);
-        OrderBook book;
-        while (Clock::now() < end) timedAddOrders(book, workload);
-    } else if (operation == "cancel") {
-        const OrderSpecs workload = generateWorkload(CANCEL_WORKLOAD_SIZE, SEED);
-        while (Clock::now() < end) {
-            OrderBook book;
-            std::uint64_t restingCount = restBuys(book, workload);
-            timedCancels(book, restingCount);
-        }
-    } else if (operation == "sweep-levels") {
-        runSweeps(end, MAX_SWEEP, 1); // many levels, one order at each
-    } else if (operation == "sweep-orders") {
-        runSweeps(end, 1, MAX_SWEEP); // one level, many orders in it
-    } else {
-        std::cerr << "ERROR: unknown operation '" << operation << "'\n";
-        return printUsage();
+    Context state;
+    state.input = input.get();
+    state.buffer.resize(CHUNK_RECORDS);
+    state.end = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(options.seconds));
+
+    // The profiler wants no calibration and no per-op records, only the loops
+    std::uint64_t zero {0};
+    bench_host host {};
+    host.ctx = &state;
+    host.next_snapshot = nextSnapshot;
+    host.next_chunk = nextChunk;
+    host.rewind = rewindInput;
+    host.checkpoints = input->checkpoints().data();
+    host.checkpoint_count = input->checkpoints().size();
+    host.books = books.data();
+    host.book_count = static_cast<std::uint32_t>(books.size());
+    host.new_calls = &zero;
+    host.new_bytes = &zero;
+    host.live_bytes = &zero;
+    host.memory_ok = timeLeft;
+    host.footprint = noFootprint;
+    host.sample = takeSample;
+    host.blocks = dropBlocks;
+    host.memory_row = dropMemoryRow;
+    host.message = dropMessage;
+
+    const bool isReplay = options.operation == "replay";
+    const std::string scenario = options.operation;
+
+    bench_job job {};
+    job.abi = BENCH_ABI_VERSION;
+    job.mode = BENCH_MODE_SPEED;
+    job.scenario = scenario.c_str();
+    job.variant = "profile";
+    job.ops_per_sample = OPS_PER_SAMPLE;
+    job.samples = ENDLESS;
+    job.warmup_ops = 0;
+    job.window = options.window;
+    job.host = &host;
+
+    bench_result result {};
+    int status {BENCH_OK};
+    std::uint64_t runs {0};
+
+    // A replay shorter than the time is played again; a scenario runs until the time is up
+    do {
+        if (runs > 0 && !input->rewind()) break;
+        ++runs;
+
+        // Speed passes of a replay stop at the end of the input; the cap is the clock
+        status = isReplay ? bench_run_replay(&job, &result) : bench::scenarios::run(job, result);
+        if (status != BENCH_OK && status != BENCH_MEMORY_CAP) break;
+    } while (isReplay && Clock::now() < state.end);
+
+    if (!state.failure.empty()) {
+        std::cerr << "ERROR: " << state.failure << '\n';
+        return EXIT_FAILURE;
+    }
+    if (status != BENCH_OK && status != BENCH_MEMORY_CAP) {
+        std::cerr << "ERROR: status " << status << ": " << result.message << '\n';
+        return EXIT_FAILURE;
     }
 
-    std::cout << "Trades: " << tradeCount << '\n';
+    std::cout << "Ops: " << state.ops << " in " << runs << " run(s), checksum " << result.checksum << '\n';
     return EXIT_SUCCESS;
 }
