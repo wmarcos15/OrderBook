@@ -90,6 +90,23 @@ class RunOrder(unittest.TestCase):
         self.assertEqual(runs[-1].lib, "a-labels")
         self.assertEqual(runs[-1].mode, "labels")
 
+    def test_labels_library_with_a_window(self):
+        plan = small_plan(["a"], labels_lib={"name": "labels@131072", "lib": "a-labels", "window": 131072})
+        plan["inputs"][0]["passes"].append("labels")
+        plan = run_session.validate_plan(plan)
+        runs = run_session.build_run_list(plan)
+        self.assertEqual(runs[-1].lib, "labels@131072")
+
+        command = run_session.driver_command(plan, "/d", "/l/L01.so", plan["labels_lib"], runs[-1],
+                                             plan["inputs"][0], "/o", "id")
+        self.assertEqual(command[command.index("--window") + 1], "131072")
+        self.assertIn("labels@131072", run_session.session_names(plan))
+
+    def test_labels_library_window_is_checked(self):
+        plan = small_plan(["a"], labels_lib={"name": "big", "window": run_session.MAX_WINDOW * 2})
+        with self.assertRaises(run_session.PlanError):
+            run_session.validate_plan(plan)
+
 
 class PlanValidation(unittest.TestCase):
     def test_a_good_plan_gets_its_defaults(self):
