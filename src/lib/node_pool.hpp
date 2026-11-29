@@ -8,6 +8,8 @@
 #  define ASAN_UNPOISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
 #endif
 
+#include "bench_counters.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
@@ -55,6 +57,7 @@ private:
 
         std::size_t count = blocksInChunk(chunks_.size());
         auto chunk = std::make_unique_for_overwrite<std::byte[]>(count * blockSize_);
+        ORDERBOOK_COUNT(nodeChunks, 1);
 
         for (std::size_t i = 0; i < count; ++i) {
             FreeBlock* block = reinterpret_cast<FreeBlock*>(chunk.get() + i * blockSize_);

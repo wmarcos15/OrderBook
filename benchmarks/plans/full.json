@@ -1,0 +1,385 @@
+{
+  "name": "full",
+  "specs": [
+    "v1.0.0",
+    "v2.0.0",
+    "v2.1.0",
+    "v2.2.0",
+    "v2.2.1",
+    "v2.3.0",
+    "v2.3.1",
+    "main=.",
+    "main-labels=.:labels"
+  ],
+  "libs": [
+    "v1.0.0",
+    "v2.0.0",
+    "v2.1.0",
+    "v2.2.0",
+    "v2.2.1",
+    "v2.3.0",
+    "v2.3.1",
+    "main"
+  ],
+  "labels_lib": "main-labels",
+  "rounds": 6,
+  "seed": 1,
+  "max_footprint_mb": 2048,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda-clip",
+      "file": "itch-2025-nvda-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "itch-2025-nvda",
+      "file": "itch-2025-nvda.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "itch-2020-qqq-clip",
+      "file": "itch-2020-qqq-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2020-qqq",
+      "file": "itch-2020-qqq.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2021-qqq-clip",
+      "file": "itch-2021-qqq-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2021-qqq",
+      "file": "itch-2021-qqq.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2025-qqq-clip",
+      "file": "itch-2025-qqq-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "itch-2025-qqq",
+      "file": "itch-2025-qqq.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "itch-2025-median-clip",
+      "file": "itch-2025-median-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2025-median",
+      "file": "itch-2025-median.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2025-top500-clip",
+      "file": "itch-2025-top500-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "max_footprint_mb": 4096
+    },
+    {
+      "name": "itch-2025-top500",
+      "file": "itch-2025-top500.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "max_footprint_mb": 4096
+    },
+    {
+      "name": "cb-2026-11-01-btc-clip",
+      "file": "cb-2026-11-01-btc-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "cb-2026-11-01-btc",
+      "file": "cb-2026-11-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "cb-2026-06-01-btc-clip",
+      "file": "cb-2026-06-01-btc-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "cb-2026-06-01-btc",
+      "file": "cb-2026-06-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "cb-2025-12-01-btc-clip",
+      "file": "cb-2025-12-01-btc-clip.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "cb-2025-12-01-btc",
+      "file": "cb-2025-12-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "gen-typical-drift0",
+      "file": "gen-typical-drift0.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-typical-drift1k",
+      "file": "gen-typical-drift1k.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-typical-drift10k",
+      "file": "gen-typical-drift10k.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-typical-drift100k",
+      "file": "gen-typical-drift100k.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-large-drift0",
+      "file": "gen-large-drift0.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-large-drift1k",
+      "file": "gen-large-drift1k.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-large-drift10k",
+      "file": "gen-large-drift10k.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "gen-large-drift100k",
+      "file": "gen-large-drift100k.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ],
+      "rounds": 3
+    },
+    {
+      "name": "scn-typical",
+      "scenario": "all@typical",
+      "background": "bg-typical.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "scn-large",
+      "scenario": "all@large",
+      "background": "bg-large.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "rounds": 12
+    },
+    {
+      "name": "gen-long",
+      "pipe": [
+        "${GEN}",
+        "--tables",
+        "${ROOT}/benchmarks/calibration/itch-2025-12-08-top20.txt",
+        "--preset",
+        "long",
+        "--seed",
+        "1",
+        "--messages",
+        "1000000000",
+        "--out",
+        "-"
+      ],
+      "passes": [
+        "speed",
+        "memory"
+      ],
+      "processes": 3
+    }
+  ],
+  "compare": [
+    [
+      "v1.0.0",
+      "v2.0.0"
+    ],
+    [
+      "v2.0.0",
+      "v2.1.0"
+    ],
+    [
+      "v2.1.0",
+      "v2.2.0"
+    ],
+    [
+      "v2.2.0",
+      "v2.2.1"
+    ],
+    [
+      "v2.2.1",
+      "v2.3.0"
+    ],
+    [
+      "v2.3.0",
+      "v2.3.1"
+    ],
+    [
+      "v2.3.1",
+      "main"
+    ]
+  ]
+}

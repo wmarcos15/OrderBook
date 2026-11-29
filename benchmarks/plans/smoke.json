@@ -1,0 +1,43 @@
+{
+  "name": "smoke",
+  "specs": [
+    "v2.3.0",
+    "main=.",
+    "main-labels=.:labels"
+  ],
+  "libs": [
+    "v2.3.0",
+    "main"
+  ],
+  "labels_lib": "main-labels",
+  "rounds": 2,
+  "seed": 1,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda-slice",
+      "file": "itch-2025-nvda-slice.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "scn-typical",
+      "scenario": "all@typical",
+      "background": "bg-typical.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    }
+  ],
+  "compare": [
+    [
+      "v2.3.0",
+      "main"
+    ]
+  ]
+}

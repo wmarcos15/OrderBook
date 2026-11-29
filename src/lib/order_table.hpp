@@ -1,4 +1,5 @@
 #pragma once
+#include "bench_counters.hpp"
 #include "order_queue.hpp"
 #include "types.hpp"
 
@@ -69,6 +70,7 @@ public:
                 // Room for every page in freePages_, so that erase never has to allocate
                 freePages_.reserve(directory_.size());
                 entry.page = std::make_unique<OrderNode*[]>(PageSize);
+                ORDERBOOK_COUNT(tablePages, 1);
             }
         }
 

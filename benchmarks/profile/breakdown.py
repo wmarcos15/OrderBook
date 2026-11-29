@@ -2,8 +2,12 @@
 """Profile each operation of the book and print where its time goes.
 
 Usage:
-    python3 breakdown.py [--driver PATH] [--seconds N] [--keep DIRECTORY]
-                         [operation ...]
+    python3 breakdown.py [--driver PATH] [--background FILE] [--seconds N]
+                         [--warmup N] [--keep DIRECTORY] [operation ...]
+
+The operations are add_join, cancel_tail, ioc_best, sweep_window_16 and
+window_move_1k, which run on the book of the background file, and
+replay:<file>, which plays a replay file again and again.
 
 Runs the orderbook_profile driver once per operation, attaches the macOS
 `sample` profiler to it, and adds up the samples taken inside the measured
@@ -15,10 +19,12 @@ macOS only: it depends on `sample` and on the format of its report.
 What the numbers can and cannot say:
 - A sample is one look at the call stack, one per millisecond. A few thousand
   of them give shares that are good to a couple of points, not to the digit.
-- In an optimised build the compiler inlines the containers into the book's
-  own functions, so most of the std::map, std::list and shared_ptr work shows
-  up as "book logic". The allocation total is reliable either way, because
+- In an optimised build the compiler inlines the small structures (the
+  bitmap, the queue, the order table) into the book's own functions, so part
+  of their work shows up as "book logic". The allocation total is reliable either way, because
   malloc and free are never inlined.
+- A replay file has its snapshot loaded again on every pass, and the library
+  loads it through the same timed loop, so a short file shows that work too.
 - To see which structure asked for each allocation, build the driver with
   inlining disabled (-DCMAKE_CXX_FLAGS=-fno-inline in a separate build
   directory) and pass it with --driver. That build distorts every timing, so
@@ -34,12 +40,13 @@ from argparse import ArgumentParser
 from collections import defaultdict
 from pathlib import Path
 
-OPERATIONS = ["add", "cancel", "sweep-levels", "sweep-orders"]
+OPERATIONS = ["add_join", "cancel_tail", "ioc_best", "sweep_window_16", "window_move_1k"]
+REPLAY_PREFIX = "replay:"
 
-# The driver puts every measured loop in a function whose name starts with this
-TIMED_PREFIX = "timed"
+# Every measured loop is a function whose name starts with this, after its namespaces
+TIMED_FUNCTION = re.compile(r"(?:^|::)timed[A-Z]\w*(?:<.*>)?\(")
 
-# Seconds the driver gets to build its workload before sampling starts
+# Seconds the driver gets to build its book before sampling starts
 WARMUP_SECONDS = 1.5
 
 MALLOC_LIBRARY = "libsystem_malloc.dylib"
@@ -50,20 +57,19 @@ CALL_GRAPH_LINE = re.compile(
     r"^([ +!:|]*)(\d+) (.+?)(?:  \(in ([^)]+)\))?(?:\s+\+ [\d,.]+)?(?:\s+\[[^\]]*\])?\s*$"
 )
 
-ORDERS = "orders_ (hash map by ID)"
-LEVEL_TOTALS = "level totals (hash map by price)"
-PRICE_LEVELS = "price levels (std::map)"
-LEVEL_QUEUE = "level queue (std::list)"
-SLOT_POOL = "slot pool (detail::Pool)"
-ORDER_OBJECT = "Order object (shared_ptr)"
-TRADE_LIST = "trade list (std::vector)"
+INDEX = "Window / SideIndex / Bitmap"
+PRICE_LEVELS = "PriceLevels maps (std::__tree)"
+NODE_POOL = "NodePool (map nodes)"
+SLOT_POOL = "Pool (order slots)"
+ORDER_TABLE = "OrderTable (ID lookup)"
+ORDER_QUEUE = "OrderQueue (level lists)"
+TRADE_LIST = "trades vector"
 BOOK_LOGIC = "book logic"
+LOOP = "measured loop itself (adapter)"
 OTHER = "other"
 
-HASH_PREFIXES = ("std::__hash", "std::unordered_map", "std::__unordered", "std::unique_ptr<std::__hash")
 MAP_PREFIXES = ("std::__tree", "std::map", "std::__map", "void std::__tree")
-LIST_PREFIXES = ("std::list", "std::__list")
-SHARED_PREFIXES = ("std::shared_ptr", "std::__shared", "std::make_shared", "std::allocate_shared")
+TRADE_PREFIXES = ("orderbook::OrderResult", "orderbook::Trade")
 
 
 class Frame:
@@ -118,24 +124,22 @@ def parse_call_graph(report_path):
 
 def structure_of(symbol):
     """Return the structure a function belongs to, or None if its name does not say."""
-    if symbol.startswith(HASH_PREFIXES):
-        # OrderEntry is the value type before the pool, OrderNode* after it
-        if "OrderEntry" in symbol or "OrderNode" in symbol:
-            return ORDERS
-        if "LevelData" in symbol:
-            return LEVEL_TOTALS
     if symbol.startswith(MAP_PREFIXES) or "__tree_" in symbol:
         return PRICE_LEVELS
-    if symbol.startswith(LIST_PREFIXES):
-        return LEVEL_QUEUE
-    if symbol.startswith(SHARED_PREFIXES):
-        return ORDER_OBJECT
     if symbol.startswith("std::") and "orderbook::Trade" in symbol:
         return TRADE_LIST
-    if symbol.startswith("orderbook::OrderResult"):
+    if symbol.startswith(TRADE_PREFIXES):
         return TRADE_LIST
+    if symbol.startswith(("orderbook::detail::NodePool", "orderbook::detail::NodeAllocator")):
+        return NODE_POOL
     if symbol.startswith("orderbook::detail::Pool"):
         return SLOT_POOL
+    if symbol.startswith("orderbook::detail::OrderTable"):
+        return ORDER_TABLE
+    if symbol.startswith(("orderbook::detail::OrderQueue", "orderbook::detail::LevelData", "orderbook::detail::OrderNode")):
+        return ORDER_QUEUE
+    if symbol.startswith(("orderbook::detail::Window", "orderbook::detail::SideIndex", "orderbook::detail::Bitmap")):
+        return INDEX
     if symbol.startswith("orderbook::"):
         return BOOK_LOGIC
     return None
@@ -163,6 +167,15 @@ def classify(frame, root):
             structure = structure_of(current.symbol)
         current = current.parent
 
+    # Samples in the timed function itself are the adapter and the sums the loop keeps
+    if frame is root:
+        return LOOP, allocating
+
+    # An allocator call that no structure claims is made by the loop itself: the adapter builds
+    # the result from the engine's OrderResult and frees its trades vector there
+    if structure is None and allocating:
+        structure = TRADE_LIST
+
     return structure or OTHER, allocating
 
 
@@ -170,9 +183,9 @@ def find_timed_roots(frames):
     """Return the outermost frames of the measured loops."""
     roots = []
     for frame in frames:
-        if not frame.symbol.startswith(TIMED_PREFIX):
+        if not TIMED_FUNCTION.search(frame.symbol):
             continue
-        if frame.parent is not None and frame.parent.symbol.startswith(TIMED_PREFIX):
+        if frame.parent is not None and TIMED_FUNCTION.search(frame.parent.symbol):
             continue
         roots.append(frame)
     return roots
@@ -200,12 +213,20 @@ def break_down(report_path):
     return shares, total
 
 
-def record(driver, operation, seconds, report_path):
-    """Run the driver for one operation and sample it into report_path."""
-    run_seconds = WARMUP_SECONDS + seconds + 1
-    process = subprocess.Popen([str(driver), operation, str(run_seconds)], stdout=subprocess.DEVNULL)
+def driver_arguments(operation, background):
+    """Return the driver arguments (operation and input) for an operation of breakdown.py."""
+    if operation.startswith(REPLAY_PREFIX):
+        return ["replay", "--input", operation[len(REPLAY_PREFIX):]]
+    return [operation, "--input", str(background)]
 
-    time.sleep(WARMUP_SECONDS)
+
+def record(driver, operation, background, seconds, warmup, report_path):
+    """Run the driver for one operation and sample it into report_path."""
+    run_seconds = warmup + seconds + 1
+    name, *options = driver_arguments(operation, background)
+    process = subprocess.Popen([str(driver), name, str(run_seconds), *options], stdout=subprocess.DEVNULL)
+
+    time.sleep(warmup)
     subprocess.run(
         ["sample", str(process.pid), str(seconds), "-file", str(report_path)],
         stdout=subprocess.DEVNULL,
@@ -231,30 +252,45 @@ def print_breakdown(operation, shares, total):
         )
 
 
+def is_operation(text):
+    return text in OPERATIONS or text.startswith(REPLAY_PREFIX)
+
+
 def main():
     here = Path(__file__).parent
-    default_driver = here.parent.parent / "build" / "benchmarks" / "orderbook_profile"
+    root = here.parent.parent
+    default_driver = root / "build" / "benchmarks" / "profile" / "orderbook_profile"
+    default_background = root / "bench-inputs" / "bg-typical.rpl"
 
     parser = ArgumentParser(description="Profile each operation of the book and print where its time goes.")
-    parser.add_argument("operations", nargs="*", choices=OPERATIONS, help="operations to profile (default: all)")
+    parser.add_argument("operations", nargs="*", help=f"{', '.join(OPERATIONS)} or replay:<file> (default: the five operations)")
     parser.add_argument("--driver", type=Path, default=default_driver, help="path to the orderbook_profile executable")
+    parser.add_argument("--background", type=Path, default=default_background, help="replay file with the background book")
     parser.add_argument("--seconds", type=int, default=5, help="how long to sample each operation")
+    parser.add_argument("--warmup", type=float, default=WARMUP_SECONDS, help="seconds the driver gets to load its input before sampling")
     parser.add_argument("--keep", type=Path, help="directory to keep the raw sample reports in")
     args = parser.parse_args()
+
+    for operation in args.operations:
+        if not is_operation(operation):
+            parser.error(f"unknown operation '{operation}'")
 
     if sys.platform != "darwin":
         sys.exit("error: this script needs the macOS `sample` profiler")
     if not args.driver.exists():
         sys.exit(f"error: {args.driver} not found.\nBuild it with:\n  cmake --build build --target orderbook_profile")
 
+    operations = args.operations or OPERATIONS
+    if any(operation in OPERATIONS for operation in operations) and not args.background.exists():
+        sys.exit(f"error: background file {args.background} not found (use --background)")
+
     with tempfile.TemporaryDirectory() as temporary_directory:
         report_directory = args.keep or Path(temporary_directory)
         report_directory.mkdir(parents=True, exist_ok=True)
 
-        # An empty list means none were named, so profile them all
-        for operation in args.operations or OPERATIONS:
-            report_path = report_directory / f"{operation}.txt"
-            record(args.driver, operation, args.seconds, report_path)
+        for operation in operations:
+            report_path = report_directory / (re.sub(r"[^\w.-]", "_", operation) + ".txt")
+            record(args.driver, operation, args.background, args.seconds, args.warmup, report_path)
 
             shares, total = break_down(report_path)
             if total == 0:
