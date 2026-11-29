@@ -20,18 +20,27 @@ constexpr std::size_t ALLOCATION_SIZE = 64;
 
 const bench_info INFO = {BENCH_ABI_VERSION, "fake", "0000000", "fake-api", "-O2", BENCH_CAP_OWNERS, 1'000'000, 65'536};
 
-// Kept alive so the allocations are still there when the memory rows are written
-std::vector<char*> blocks;
+// Kept alive so the allocations are still there when the memory rows and the result are written, and
+// freed when the library is unloaded, so that a leak checker finds nothing
+struct Blocks {
+    std::vector<char*> list;
+
+    ~Blocks() {
+        for (char* block : list) delete[] block;
+    }
+};
+
+Blocks blocks;
 
 void allocate(const bench_host* host) {
     for (std::size_t i {0}; i < ALLOCATIONS; ++i)
-        blocks.push_back(new char[ALLOCATION_SIZE]);
+        blocks.list.push_back(new char[ALLOCATION_SIZE]);
 
     host->memory_row(host->ctx, 1'000, 24, host->footprint(host->ctx), 7);
 
     for (std::size_t i {0}; i < ALLOCATIONS / 2; ++i)
-        delete[] blocks[i];
-    blocks.erase(blocks.begin(), blocks.begin() + ALLOCATIONS / 2);
+        delete[] blocks.list[i];
+    blocks.list.erase(blocks.list.begin(), blocks.list.begin() + ALLOCATIONS / 2);
 
     host->memory_row(host->ctx, 2'000, 48, host->footprint(host->ctx), 3);
 }
