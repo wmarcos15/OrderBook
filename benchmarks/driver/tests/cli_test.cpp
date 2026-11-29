@@ -154,7 +154,7 @@ TEST_F(CliTest, Input_PipeCutInTheRecords_ExitsTwo) {
 TEST_F(CliTest, Info_PrintsTheLibraryInfoAsJson) {
     Outcome run = shell(std::string(DRIVER_PATH) + " --lib " + FAKE_LIB_PATH + " --info");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_EQ(run.field("name"), "fake");
     EXPECT_EQ(run.field("api"), "fake-api");
     EXPECT_EQ(run.field("max_band_prices"), "1000000");
@@ -168,7 +168,7 @@ TEST_F(CliTest, Info_PrintsTheLibraryInfoAsJson) {
 TEST_F(CliTest, Check_MatchingChecksum_ExitsZero) {
     Outcome run = drive("check");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_EQ(run.field("status"), "ok");
     EXPECT_EQ(run.field("ops"), std::to_string(TIMED));
     EXPECT_EQ(run.field("checksum"), std::to_string(testreplay::sumOfIDs(timed_)));
@@ -192,7 +192,7 @@ TEST_F(CliTest, Check_WrongChecksumInTheFile_ExitsFour) {
 TEST_F(CliTest, Speed_ExitsZeroAndWritesSamplesAndBlocks) {
     Outcome run = drive("speed");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_TRUE(exists(session_ + "/blocks/r1.u32"));
 
     std::string samples = slurp(session_ + "/samples.csv");
@@ -219,7 +219,7 @@ TEST_F(CliTest, Speed_WithCalibration_WritesFiveCalibrationSamplesFirst) {
 TEST_F(CliTest, Speed_Pipe_ReadsTheStreamAndKnowsTheChecksumAtTheEnd) {
     Outcome run = shell("cat " + replay_ + " | " + base("speed", "-"));
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_EQ(run.field("ops"), std::to_string(TIMED));
     EXPECT_EQ(run.field("checksum_ok"), "1");
 }
@@ -227,7 +227,7 @@ TEST_F(CliTest, Speed_Pipe_ReadsTheStreamAndKnowsTheChecksumAtTheEnd) {
 TEST_F(CliTest, Latency_ExitsZeroAndWritesTheFiles) {
     Outcome run = drive("latency", "--raw-cycles");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     for (const char* suffix : {".hist.csv", ".pct.csv", ".slow.csv", ".meta.json", ".raw.u32"})
         EXPECT_TRUE(exists(session_ + "/latency/r1" + suffix)) << suffix;
     EXPECT_NE(slurp(session_ + "/latency/r1.meta.json").find("\"truncated\":false"), std::string::npos);
@@ -236,14 +236,14 @@ TEST_F(CliTest, Latency_ExitsZeroAndWritesTheFiles) {
 TEST_F(CliTest, Latency_MoreOpsThanTheCap_IsMarkedTruncated) {
     Outcome run = drive("latency", "--latency-max-ops 1000");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_NE(slurp(session_ + "/latency/r1.meta.json").find("\"truncated\":true"), std::string::npos);
 }
 
 TEST_F(CliTest, Memory_ExitsZeroAndWritesTheRows) {
     Outcome run = drive("memory");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_TRUE(exists(session_ + "/memory/r1.csv"));
 }
 
@@ -283,7 +283,7 @@ TEST_F(CliTest, Memory_FootprintCapOfOneMegabyte_ExitsFive) {
 TEST_F(CliTest, Labels_ExitsZeroAndWritesTheBytes) {
     Outcome run = drive("labels");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_EQ(slurp(session_ + "/labels/r1.u8"), std::string("\x01\x00\x01\x01", 4));
 }
 
@@ -318,7 +318,7 @@ TEST_F(CliTest, Scenario_CheckFails_ExitsFour) {
 TEST_F(CliTest, Scenario_Other_RunsThroughTheScenarioEntry) {
     Outcome run = drive("speed", "--scenario all");
 
-    EXPECT_EQ(run.code, 0);
+    EXPECT_EQ(run.code, 0) << run.err << run.out;
     EXPECT_EQ(run.field("ops"), std::to_string(TIMED));
 }
 
