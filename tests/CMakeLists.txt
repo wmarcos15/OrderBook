@@ -36,3 +36,22 @@ target_include_directories(orderbook_tests
 
 include(GoogleTest)
 gtest_discover_tests(orderbook_tests)
+
+# The same sources with the benchmark counters on, as the label build uses them
+add_executable(orderbook_counters_tests
+    ${CMAKE_SOURCE_DIR}/src/lib/trade.cpp
+    ${CMAKE_SOURCE_DIR}/src/lib/order.cpp
+    ${CMAKE_SOURCE_DIR}/src/lib/orderbook.cpp
+    bench_counters_test.cpp
+)
+
+target_compile_definitions(orderbook_counters_tests PRIVATE ORDERBOOK_BENCH_COUNTERS)
+
+target_include_directories(orderbook_counters_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/lib)
+
+target_link_libraries(orderbook_counters_tests
+    PRIVATE
+    GTest::gtest_main
+)
+
+gtest_discover_tests(orderbook_counters_tests)
