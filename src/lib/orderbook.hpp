@@ -43,7 +43,7 @@ private:
     detail::PriceLevels levels_;
     detail::OrderTable<> orders_;
 
-    static constexpr std::size_t DEPTH_RESERVE = 32;
+    static constexpr std::size_t DEPTH_RESERVE = 128;
 
     // Runs before the levels are built
     static BookConfig validated(BookConfig config);
