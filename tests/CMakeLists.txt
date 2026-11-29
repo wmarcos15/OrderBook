@@ -40,7 +40,6 @@ gtest_discover_tests(orderbook_tests)
 # The same sources with the benchmark counters on, as the label build uses them
 add_executable(orderbook_counters_tests
     ${CMAKE_SOURCE_DIR}/src/lib/trade.cpp
-    ${CMAKE_SOURCE_DIR}/src/lib/order.cpp
     ${CMAKE_SOURCE_DIR}/src/lib/orderbook.cpp
     bench_counters_test.cpp
 )
