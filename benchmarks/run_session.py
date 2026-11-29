@@ -170,7 +170,9 @@ def validate_plan(plan: dict) -> dict:
     if not isinstance(normal["max_footprint_mb"], int) or normal["max_footprint_mb"] < 1:
         raise PlanError("max_footprint_mb must be a positive number")
 
-    normal["labels_lib"] = plan.get("labels_lib")
+    # A name, or a library with its own window, like the entries of libs
+    labels_lib = plan.get("labels_lib")
+    normal["labels_lib"] = normalise_lib(labels_lib) if labels_lib is not None else None
     if normal["labels_lib"] is None and any("labels" in entry["passes"] for entry in normal["inputs"]):
         raise PlanError("an input has the labels pass but the plan has no labels_lib")
 
@@ -278,7 +280,7 @@ def build_run_list(plan: dict) -> list[Run]:
     # Labels, from the labels library only
     for entry in inputs:
         if "labels" in entry["passes"]:
-            add(0, None, plan["labels_lib"], entry["name"], "labels")
+            add(0, None, plan["labels_lib"]["name"], entry["name"], "labels")
     return runs
 
 
@@ -470,7 +472,7 @@ class Session:
         self.entries = {entry["name"]: entry for entry in plan["inputs"]}
         self.libs = {lib["name"]: lib for lib in plan["libs"]}
         if plan["labels_lib"]:
-            self.libs[plan["labels_lib"]] = normalise_lib(plan["labels_lib"])
+            self.libs[plan["labels_lib"]["name"]] = plan["labels_lib"]
         self.excluded: set[tuple[str, str]] = set()
 
     def log(self, text: str) -> None:
@@ -617,7 +619,7 @@ def session_names(plan: dict) -> list[str]:
 def session_libs(plan: dict) -> list[dict]:
     libs = list(plan["libs"])
     if plan["labels_lib"]:
-        libs.append(normalise_lib(plan["labels_lib"]))
+        libs.append(plan["labels_lib"])
     return libs
 
 
