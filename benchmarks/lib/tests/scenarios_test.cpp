@@ -31,6 +31,27 @@ void fillBackground(bench::TestHost& host) {
     }
 }
 
+// Two levels a side with 1,500 orders each, which hold most of the orders, and 50 small levels a side
+void fillSkewedBackground(bench::TestHost& host) {
+    std::uint64_t id {1};
+
+    for (int level {0}; level < 52; ++level) {
+        for (int sell {0}; sell < 2; ++sell) {
+            int count = level < 2 ? 1'500 : 1 + level % 3;
+
+            for (int n {0}; n < count; ++n) {
+                bench_record record {};
+                record.op = BENCH_OP_ADD;
+                record.flags = static_cast<std::uint8_t>(sell ? BENCH_FLAG_SELL | BENCH_FLAG_NEW_ID : BENCH_FLAG_NEW_ID);
+                record.price = sell ? MID + 1 + level : MID - 1 - level;
+                record.qty = 10;
+                record.id = id++;
+                host.snapshot.push_back(record);
+            }
+        }
+    }
+}
+
 bench_job makeJob(const bench::TestHost& host, const char* scenario, std::uint32_t mode, std::uint64_t samples) {
     bench_job job {};
     job.abi = BENCH_ABI_VERSION;
@@ -59,6 +80,20 @@ TEST(Scenarios, EveryVariant_CheckMode_BookEqualsModelAndIsLeftAsFound) {
         EXPECT_EQ(code, BENCH_OK) << variant.name << ": " << result.message;
         EXPECT_EQ(result.mismatches, 0u) << variant.name;
         EXPECT_GT(result.ops, 0u) << variant.name;
+    }
+}
+
+TEST(Scenarios, CancelFamilies_SkewedBackground_CheckModeHasNoMismatches) {
+    for (const char* name : {"cancel_head", "cancel_middle", "cancel_tail", "cancel_only"}) {
+        bench::TestHost host;
+        fillSkewedBackground(host);
+
+        bench_job job = makeJob(host, name, BENCH_MODE_CHECK, 3);
+        bench_result result {};
+
+        EXPECT_EQ(bench::scenarios::run(job, result), BENCH_OK) << name << ": " << result.message;
+        EXPECT_EQ(result.mismatches, 0u) << name;
+        EXPECT_GT(result.ops, 0u) << name;
     }
 }
 
@@ -147,6 +182,24 @@ TEST(Scenarios, SpeedMode_TwoRuns_HaveTheSameOpsPerSample) {
         EXPECT_FALSE(ops[0].empty()) << name;
         EXPECT_EQ(ops[0], ops[1]) << name;
     }
+}
+
+TEST(Scenarios, CancelOnly_SpeedMode_TwoRunsHaveTheSameOpsPerSample) {
+    std::vector<std::uint64_t> ops[2];
+
+    for (int run {0}; run < 2; ++run) {
+        bench::TestHost host;
+        fillSkewedBackground(host);
+
+        bench_job job = makeJob(host, "cancel_only", BENCH_MODE_SPEED, 3);
+        bench_result result {};
+        ASSERT_EQ(bench::scenarios::run(job, result, 4), BENCH_OK) << result.message;
+
+        for (const bench_sample& row : host.samples) ops[run].push_back(row.ops);
+    }
+
+    EXPECT_FALSE(ops[0].empty());
+    EXPECT_EQ(ops[0], ops[1]);
 }
 
 TEST(Scenarios, SpeedMode_AddJoin_ReportsBothHalvesOfEverySample) {
