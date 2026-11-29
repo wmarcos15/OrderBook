@@ -4,6 +4,8 @@
 // run end with that outcome.
 #include "bench_abi.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
