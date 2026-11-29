@@ -49,7 +49,8 @@ TEST(Platform, ProcessCounters_CpuTimeGrowsWithWork) {
 
     EXPECT_GT(after.cpuNs, before.cpuNs);
 #ifdef __APPLE__
-    EXPECT_GT(after.instructions, before.instructions);
+    // A virtual machine, like the CI runners, reports no instructions at all
+    if (after.instructions != 0) EXPECT_GT(after.instructions, before.instructions);
 #endif
 }
 
