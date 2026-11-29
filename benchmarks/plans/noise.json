@@ -1,0 +1,49 @@
+{
+  "name": "noise",
+  "specs": [
+    "main=."
+  ],
+  "libs": [
+    "main",
+    {
+      "name": "main-b",
+      "lib": "main"
+    }
+  ],
+  "rounds": 12,
+  "seed": 1,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda",
+      "file": "itch-2025-nvda.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    },
+    {
+      "name": "scn-typical",
+      "scenario": "all@typical",
+      "background": "bg-typical.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    },
+    {
+      "name": "scn-large",
+      "scenario": "all@large",
+      "background": "bg-large.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    }
+  ],
+  "compare": [
+    [
+      "main",
+      "main-b"
+    ]
+  ]
+}

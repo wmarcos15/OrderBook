@@ -1,0 +1,64 @@
+{
+  "name": "window",
+  "specs": [
+    "main=."
+  ],
+  "libs": [
+    {
+      "name": "main@16384",
+      "lib": "main",
+      "window": 16384
+    },
+    {
+      "name": "main@32768",
+      "lib": "main",
+      "window": 32768
+    },
+    {
+      "name": "main@65536",
+      "lib": "main",
+      "window": 65536
+    }
+  ],
+  "rounds": 12,
+  "seed": 1,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda",
+      "file": "itch-2025-nvda.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ]
+    },
+    {
+      "name": "itch-2025-qqq",
+      "file": "itch-2025-qqq.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ]
+    },
+    {
+      "name": "cb-2026-11-01-btc",
+      "file": "cb-2026-11-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "memory"
+      ]
+    }
+  ],
+  "compare": [
+    [
+      "main@16384",
+      "main@32768"
+    ],
+    [
+      "main@32768",
+      "main@65536"
+    ]
+  ]
+}
