@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -11,7 +12,8 @@
 namespace bench {
 
 // What the scenarios believe is resting in the book: per side, price -> FIFO of {id, qty}. It is built and
-// changed outside the timed code, so it favours being simple over being fast. Prices are in ticks.
+// changed outside the timed code, so it favours being simple over being fast, except that it finds an order
+// in its level by binary search because levels hold thousands of orders. Prices are in ticks.
 class BookModel {
 public:
     struct Entry {
@@ -78,6 +80,14 @@ private:
         where_.erase(id);
     }
 
+    // IDs only grow and every order joins the tail, so a level is sorted by ID
+    static std::size_t indexOf(const Level& level, std::uint64_t id) {
+        auto it = std::lower_bound(level.begin(), level.end(), id,
+                [](const Entry& entry, std::uint64_t key) {return entry.id < key;});
+        if (it == level.end() || it->id != id) throw std::logic_error("an order is missing from its level");
+        return static_cast<std::size_t>(it - level.begin());
+    }
+
     static std::uint64_t total(const Level& level) {
         std::uint64_t sum {0};
         for (const Entry& entry : level) sum += entry.qty;
@@ -115,8 +125,7 @@ public:
 
         const Location& at = it->second;
         const Level& level = side(at.sell).find(at.price)->second;
-        std::size_t index {0};
-        while (level[index].id != id) ++index;
+        std::size_t index = indexOf(level, id);
 
         out = {at.sell, at.price, level[index].qty, index, level.size()};
         return true;
@@ -148,7 +157,10 @@ public:
     }
 
     void add(bool sell, std::int32_t price, std::uint32_t qty, std::uint64_t id) {
-        side(sell)[price].push_back({id, qty});
+        Level& level = side(sell)[price];
+        if (!level.empty() && level.back().id >= id)
+            throw std::logic_error("an order joined its level with an ID below the tail's");
+        level.push_back({id, qty});
         remember(id, sell, price);
     }
 
@@ -161,8 +173,7 @@ public:
         Levels& levels = side(at.sell);
         auto levelIt = levels.find(at.price);
 
-        std::size_t index {0};
-        while (levelIt->second[index].id != id) ++index;
+        std::size_t index = indexOf(levelIt->second, id);
 
         erase(levels, levelIt, index);
         forget(id);

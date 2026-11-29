@@ -2,6 +2,7 @@
 
 #include "adapter.hpp"
 #include "book_model.hpp"
+#include "level_picker.hpp"
 #include "platform.hpp"
 #include "rng.hpp"
 
@@ -361,6 +362,7 @@ private:
     std::vector<Result> doRes_, undoRes_;
 
     // State of single families
+    LevelPicker levelPicker_;
     std::vector<std::uint64_t> deadIDs_;
     std::vector<std::uint32_t> slots_;
     std::vector<std::unique_ptr<Book>> created_;
@@ -535,25 +537,28 @@ private:
         undoMode_ = UndoMode::cancelResults;
     }
 
-    // Levels of a size, found by sampling resting orders, one order per level
+    // Every cancel batch leaves its levels as it found them, so the list of levels is made once
     std::vector<std::pair<bool, std::int32_t>> pickLevels(std::size_t want, std::size_t minSize, std::size_t maxSize) {
-        std::vector<std::pair<bool, std::int32_t>> picked;
-        std::set<std::pair<bool, std::int32_t>> seen;
-
-        for (std::size_t tries {0}; picked.size() < want && tries < want * 64; ++tries) {
-            BookModel::Placed placed;
-            model_.find(model_.randomID(rng_.next()), placed);
-            if (placed.levelSize < minSize || placed.levelSize > maxSize) continue;
-            if (!seen.insert({placed.sell, placed.price}).second) continue;
-            picked.emplace_back(placed.sell, placed.price);
-        }
-        return picked;
+        if (!levelPicker_.matches(model_, minSize, maxSize)) levelPicker_.build(model_, minSize, maxSize);
+        return levelPicker_.pick(want, rng_);
     }
 
     // Cancels the order at a position of its level; the undo adds it back at the tail
     void planCancel(int position) {
-        for (const auto& [sell, price] : pickLevels(BATCH_OPS, position == -1 ? 1 : 3, position == -1 ? 1 : SIZE_MAX)) {
-            const BookModel::Level& level = *model_.level(sell, price);
+        std::size_t minSize = position == -1 ? 1 : 3;
+        std::size_t maxSize = position == -1 ? 1 : SIZE_MAX;
+
+        for (const auto& [sell, price] : pickLevels(BATCH_OPS, minSize, maxSize)) {
+            const BookModel::Level* found = model_.level(sell, price);
+            if (found == nullptr) {
+                fail("a level picked for a cancel is gone");
+                continue;
+            }
+            const BookModel::Level& level = *found;
+            if (level.size() < minSize || level.size() > maxSize) {
+                fail("a level picked for a cancel has the wrong size");
+                continue;
+            }
             std::size_t index = position == 0 ? 0 : position == 1 ? level.size() / 2 : level.size() - 1;
 
             doOps_.push_back(cancelOp(level[index].id));
