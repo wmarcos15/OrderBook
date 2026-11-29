@@ -659,15 +659,18 @@ python3 benchmarks/report.py bench-data/<session>
 
 `build_libs.sh` takes `NAME=REV` (a git revision, or `.` for the working tree). A bare tag stands for `tag=tag`. `:labels` builds the counting variant, and `+PATCH.diff` applies a patch to the revision.
 
-`run_session.py --dry-run` prints the run list and runs nothing. The terminal stays silent during a session: progress goes to `progress.log` in the session folder. Five plans are in `benchmarks/plans/`:
+`run_session.py --dry-run` prints the run list and runs nothing. The terminal stays silent during a session: progress goes to `progress.log` in the session folder. Six plans are in `benchmarks/plans/`:
 
 | Plan | What it is for |
 |---|---|
 | `smoke.json` | A few minutes. Two libraries, two rounds. Checks that everything works. |
+| `quick.json` | About 12 minutes. `main` against v2.3.0, check and speed only, 6 rounds, 2 samples a scenario. A first answer after a change; when the verdict is *run more*, use `full.json`. |
 | `full.json` | Every release and `main`, on every input. |
 | `noise.json` | `main` against itself. Shows how much noise the machine has. |
 | `window.json` | `main` with window sizes 16,384, 32,768 and 65,536. |
 | `patches.json` | `main` against the patches under test. |
+
+An input's `samples` sets the samples of its speed runs (the driver's `--samples`); it is what shortens a scenario run, which ignores `ops_per_sample`. Run with `--build` so both libraries have the current harness.
 
 The session folder is `bench-data/<date-time>/`. Both `bench-data/` and `bench-inputs/` are ignored by git.
 
@@ -771,7 +774,7 @@ OrderBook/
     ├── profile/
     │   ├── driver.cpp          # orderbook_profile: one operation or a replay in a loop, for a profiler
     │   └── breakdown.py        # samples it and prints where the time goes (macOS)
-    ├── plans/                  # smoke, full, noise, window and patches: what a session runs
+    ├── plans/                  # smoke, quick, full, noise, window and patches: what a session runs
     ├── build_libs.sh           # one library per git revision
     ├── run_session.py          # runs a plan into bench-data/<date-time>/
     ├── report.py               # a session folder into verdicts, health notes, cause tables and plots
