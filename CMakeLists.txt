@@ -21,21 +21,10 @@ if(PROJECT_IS_TOP_LEVEL)
         SYSTEM
     )
 
-    FetchContent_Declare(
-        googlebenchmark
-        GIT_REPOSITORY https://github.com/google/benchmark.git
-        GIT_TAG v1.8.3
-        SYSTEM
-    )
-
     # For windows
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 
-    # Disable benchmark's own tests
-    set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
-    set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
-
-    FetchContent_MakeAvailable(googletest googlebenchmark)
+    FetchContent_MakeAvailable(googletest)
 
     enable_testing()
     add_subdirectory(tests)
