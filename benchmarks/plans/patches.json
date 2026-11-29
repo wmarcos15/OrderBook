@@ -17,7 +17,7 @@
     "patch-g3",
     "patch-g4"
   ],
-  "rounds": 12,
+  "rounds": 6,
   "seed": 1,
   "inputs": [
     {
@@ -51,7 +51,8 @@
       "passes": [
         "check",
         "speed"
-      ]
+      ],
+      "samples": 2
     },
     {
       "name": "scn-large",
@@ -60,7 +61,8 @@
       "passes": [
         "check",
         "speed"
-      ]
+      ],
+      "samples": 2
     }
   ],
   "compare": [

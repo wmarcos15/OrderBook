@@ -18,6 +18,16 @@
       "name": "main@65536",
       "lib": "main",
       "window": 65536
+    },
+    {
+      "name": "main@131072",
+      "lib": "main",
+      "window": 131072
+    },
+    {
+      "name": "main@262144",
+      "lib": "main",
+      "window": 262144
     }
   ],
   "rounds": 12,
@@ -59,6 +69,14 @@
     [
       "main@32768",
       "main@65536"
+    ],
+    [
+      "main@65536",
+      "main@131072"
+    ],
+    [
+      "main@131072",
+      "main@262144"
     ]
   ]
 }
