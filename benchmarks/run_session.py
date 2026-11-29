@@ -6,6 +6,9 @@
 
 The terminal stays silent while measuring (an active terminal raises the noise on every P-core):
 progress goes to progress.log in the session folder and one line is printed at the end.
+
+An input's samples sets the samples of each speed run (the driver's --samples, 5 by default).
+Scenario runs ignore ops_per_sample, so samples is what sets their length.
 """
 import csv
 import hashlib
@@ -132,6 +135,8 @@ def normalise_input(entry: dict, default_rounds: int) -> dict:
     for key in ("rounds", "processes"):
         if not isinstance(normal[key], int) or normal[key] < 1:
             raise PlanError(f"input {name}: {key} must be a positive number")
+    if "samples" in entry and (type(entry["samples"]) is not int or entry["samples"] < 1):
+        raise PlanError(f"input {name}: samples must be a positive number")
     return normal
 
 
@@ -298,6 +303,9 @@ def driver_command(plan: dict, driver: str, lib_path: str, lib: dict, run: Run, 
         command += ["--window", str(lib["window"])]
     if "ops_per_sample" in entry:
         command += ["--ops-per-sample", str(entry["ops_per_sample"])]
+    # Only the speed runs take samples: the other modes keep the driver's own lengths
+    if run.mode == "speed" and "samples" in entry:
+        command += ["--samples", str(entry["samples"])]
     return command
 
 
