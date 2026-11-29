@@ -14,6 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Install zlib (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+
       - name: Configure
         run: cmake -DCMAKE_BUILD_TYPE=Release -DORDERBOOK_WARNINGS_AS_ERRORS=ON -S . -B build
 
@@ -23,10 +27,19 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      - name: Python tests (benchmarks)
+        run: cd benchmarks && python3 -I -m unittest discover -s . -p '*_test.py'
+
+      - name: Python tests (calibrate)
+        run: cd benchmarks && python3 -I -m unittest discover -s calibrate -p '*_test.py'
+
   sanitizers:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Install zlib
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
 
       - name: Configure
         run: >
@@ -60,7 +73,7 @@ jobs:
 
       - name: Check that only the library came along
         run: |
-          if cmake --build build-consumer --target help | grep -E "orderbook_tests|orderbook_benchmark|orderbook_profile|gtest|benchmark"; then
+          if cmake --build build-consumer --target help | grep -E "orderbook_tests|orderbook_bench|orderbook_profile|orderbook_itch2rpl|orderbook_cb2rpl|orderbook_gen|gtest|benchmark"; then
             echo "ERROR: tests or benchmarks were pulled in"
             exit 1
           fi
