@@ -117,17 +117,37 @@ class PlanValidation(unittest.TestCase):
             small_plan(["a"], inputs=[{"name": "i", "pipe": ["g"], "passes": ["check"]}]),
             small_plan(["a"], inputs=[{"name": "i", "file": "f", "passes": ["labels"]}]),
             small_plan(["a"], inputs=[{"name": "i", "file": "f"}, {"name": "i", "file": "g"}]),
+            small_plan(["a"], inputs=[{"name": "i", "file": "f", "samples": 0}]),
+            small_plan(["a"], inputs=[{"name": "i", "file": "f", "samples": -1}]),
+            small_plan(["a"], inputs=[{"name": "i", "file": "f", "samples": "2"}]),
+            small_plan(["a"], inputs=[{"name": "i", "file": "f", "samples": 2.5}]),
         ]
         for plan in bad:
             with self.assertRaises(PlanError, msg=str(plan)):
                 run_session.validate_plan(plan)
 
+    def test_window_at_the_limit_is_accepted(self):
+        plan = run_session.validate_plan(small_plan([{"name": "a", "window": 262144}]))
+        self.assertEqual(plan["libs"][0]["window"], 262144)
+
     def test_shipped_plans_are_valid(self):
         folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plans")
-        for name in ["smoke", "full", "noise", "window", "patches"]:
+        for name in ["smoke", "quick", "short", "full", "noise", "window", "patches"]:
             plan = run_session.load_plan(os.path.join(folder, f"{name}.json"))
             runs = run_session.build_run_list(plan)
             self.assertGreater(len(runs), 0, name)
+
+    def test_the_quick_plan(self):
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plans")
+        plan = run_session.load_plan(os.path.join(folder, "quick.json"))
+        self.assertEqual([lib["name"] for lib in plan["libs"]], ["v2.3.0", "main"])
+        self.assertEqual(plan["rounds"], 6)
+        for entry in plan["inputs"]:
+            if "scenario" in entry:
+                self.assertEqual(entry["samples"], 2)
+        runs = run_session.build_run_list(plan)
+        self.assertEqual(len(runs), 130)
+        self.assertEqual(Counter(run.mode for run in runs), {"check": 10, "speed": 120})
 
     def test_variables_are_expanded(self):
         text = run_session.expand("${PATCHES}/g1.diff", {"PATCHES": "/p"})
@@ -156,13 +176,28 @@ class Results(unittest.TestCase):
 
     def test_the_driver_command(self):
         plan = run_session.validate_plan(small_plan([{"name": "a@16384", "lib": "a", "window": 16384}]))
-        entry = {"name": "s", "scenario": "all@large", "background": "bg-large.rpl", "ops_per_sample": 2000}
+        entry = {"name": "s", "scenario": "all@large", "background": "bg-large.rpl", "ops_per_sample": 2000,
+                 "samples": 3}
         run = run_session.Run(1, 1, 0, "a@16384", "s", "speed")
         command = run_session.driver_command(plan, "/d", "/l/L00.so", plan["libs"][0], run, entry, "/o", "id")
         for pair in (["--scenario", "all@large"], ["--window", "16384"], ["--input", "bg-large.rpl"],
-                     ["--ops-per-sample", "2000"]):
+                     ["--ops-per-sample", "2000"], ["--samples", "3"]):
             at = command.index(pair[0])
             self.assertEqual(command[at:at + 2], pair)
+
+    def test_samples_go_to_speed_runs_only(self):
+        plan = run_session.validate_plan(small_plan(["a"]))
+        entry = {"name": "s", "scenario": "all@large", "background": "bg-large.rpl", "samples": 3}
+        run = run_session.Run(1, 0, 0, "a", "s", "check")
+        command = run_session.driver_command(plan, "/d", "/l/L00.so", plan["libs"][0], run, entry, "/o", "id")
+        self.assertNotIn("--samples", command)
+
+    def test_no_samples_leaves_the_driver_default(self):
+        plan = run_session.validate_plan(small_plan(["a"]))
+        entry = {"name": "s", "scenario": "all@large", "background": "bg-large.rpl"}
+        run = run_session.Run(1, 1, 0, "a", "s", "speed")
+        command = run_session.driver_command(plan, "/d", "/l/L00.so", plan["libs"][0], run, entry, "/o", "id")
+        self.assertNotIn("--samples", command)
 
 
 class EndToEnd(unittest.TestCase):
