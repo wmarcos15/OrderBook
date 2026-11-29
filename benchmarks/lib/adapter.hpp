@@ -29,7 +29,11 @@ using EngineType = orderbook::OrderType;
 #endif
 
 constexpr std::uint32_t DEFAULT_WINDOW = 65'536;
-constexpr std::uint32_t MAX_WINDOW     = 65'536; // the same limit on every library
+#if BENCH_API == 3
+constexpr std::uint32_t MAX_WINDOW     = 262'144; // 2^18: the largest window the engine questions use, about 10 MB a book
+#else
+constexpr std::uint32_t MAX_WINDOW     = 65'536;
+#endif
 constexpr std::uint64_t NO_LIMIT       = std::numeric_limits<std::uint64_t>::max();
 
 // Only v2.2.x allocates one level per price of the band, so only there the band is limited

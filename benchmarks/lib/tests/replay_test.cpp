@@ -359,7 +359,7 @@ TEST(ReplayCheck, BookThatDoesNotFit_IsSkippedBeforeAnythingIsBuilt) {
 TEST(ReplayCheck, WindowAboveTheLimit_IsSkipped) {
     Stream stream(100);
     bench_job job = makeJob(stream.host, BENCH_MODE_CHECK);
-    job.window = 131'072;
+    job.window = bench::MAX_WINDOW * 2;
 
     Outcome out = replayOnce(job);
 

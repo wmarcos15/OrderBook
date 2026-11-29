@@ -78,7 +78,7 @@ def check(path):
             problems.append("window capability is wrong")
         if bool(caps & CAP_LABELS) != (name == "main-labels"):
             problems.append("labels capability is wrong")
-        if info.max_window != (65536 if api == "3" else 0):
+        if info.max_window != (262144 if api == "3" else 0):
             problems.append(f"max_window is {info.max_window}")
 
     return problems

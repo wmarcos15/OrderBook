@@ -120,7 +120,7 @@ TEST(Adapter, Add_PriceOutsideTheBand_Throws) {
 }
 
 TEST(Adapter, Constructor_JobThatDoesNotFit_ThrowsBeforeBuilding) {
-    EXPECT_THROW(bench::Book(makeConfig(1, 1'000, 131'072)), std::invalid_argument);
+    EXPECT_THROW(bench::Book(makeConfig(1, 1'000, bench::MAX_WINDOW * 2)), std::invalid_argument);
     EXPECT_THROW(bench::Book(makeConfig(0, 1'000)), std::invalid_argument);
 }
 
@@ -128,17 +128,24 @@ TEST(Adapter, Constructor_JobThatDoesNotFit_ThrowsBeforeBuilding) {
 // fits
 // --------------------------
 
-TEST(Fits, WindowAbove65536_IsRefused) {
+TEST(Fits, WindowAboveTheLimit_IsRefused) {
     std::string reason;
 
-    EXPECT_FALSE(bench::fits(makeConfig(1, 1'000, 131'072), reason));
+    EXPECT_FALSE(bench::fits(makeConfig(1, 1'000, bench::MAX_WINDOW * 2), reason));
     EXPECT_FALSE(reason.empty());
+    EXPECT_FALSE(bench::fits(makeConfig(1, 1'000, 1u << 24), reason));
 }
 
 TEST(Fits, Window65536_IsAccepted) {
     std::string reason;
 
     EXPECT_TRUE(bench::fits(makeConfig(1, 1'000, 65'536), reason));
+}
+
+TEST(Fits, Window262144_IsAcceptedOnApi3) {
+    std::string reason;
+
+    EXPECT_EQ(bench::fits(makeConfig(1, 1'000, 262'144), reason), BENCH_API == 3);
 }
 
 TEST(Fits, WindowNotAPowerOfTwo_IsRefused) {
@@ -313,7 +320,7 @@ TEST(Info, MainLibrary_ReportsApi3WithAllCapabilities) {
     ASSERT_NE(info, nullptr);
     EXPECT_EQ(info->abi, static_cast<std::uint32_t>(BENCH_ABI_VERSION));
     EXPECT_EQ(std::string(info->api), "3");
-    EXPECT_EQ(info->max_window, 65'536u);
+    EXPECT_EQ(info->max_window, 262'144u);
     EXPECT_EQ(info->caps & (BENCH_CAP_OWNERS | BENCH_CAP_DEPTH | BENCH_CAP_WINDOW),
             static_cast<std::uint32_t>(BENCH_CAP_OWNERS | BENCH_CAP_DEPTH | BENCH_CAP_WINDOW));
 }

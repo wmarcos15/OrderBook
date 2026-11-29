@@ -1054,6 +1054,10 @@ public:
             if (CAPS & BENCH_CAP_WINDOW) config_.window = param();
             else if (MAX_BAND_PRICES != NO_LIMIT) config_ = {1, MID_PRICE, MID_PRICE + static_cast<std::int32_t>(param()) - 1, 0};
         }
+        if ((family() == Family::sweepMap || family() == Family::farAdd) && windowSize() > DEFAULT_WINDOW) {
+            reason = "a window above 65,536 would hold the levels this variant puts in the map";
+            return false;
+        }
         if (!ownsBook() && background_.unsupported) {
             reason = "the background has records other than adds";
             return false;

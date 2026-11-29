@@ -29,7 +29,7 @@ ROOT = os.path.dirname(HERE)
 
 PASSES = ["check", "speed", "latency", "memory", "labels"]
 PASSES_WITH_FILE = ["check", "latency", "labels"]  # these cannot read a pipe
-MAX_WINDOW = 65536
+MAX_WINDOW = 262144
 SKIPPED = 10
 DEFAULT_FOOTPRINT_MB = 2048
 DEFAULT_ROUNDS = 12

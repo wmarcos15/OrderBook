@@ -108,7 +108,7 @@ class PlanValidation(unittest.TestCase):
             small_plan([]),
             small_plan(["a", "a"]),
             small_plan(["a"], rounds=0),
-            small_plan([{"name": "a", "window": 131072}]),
+            small_plan([{"name": "a", "window": 524288}]),
             small_plan(["a"], compare=[["a", "z"]]),
             small_plan(["a"], inputs=[{"name": "i"}]),
             small_plan(["a"], inputs=[{"name": "i", "file": "f", "pipe": ["g"]}]),

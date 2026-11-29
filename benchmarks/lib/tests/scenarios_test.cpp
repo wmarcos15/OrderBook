@@ -149,15 +149,44 @@ TEST(Scenarios, WindowMove_LevelsAboveHalfTheWindow_IsSkipped) {
     EXPECT_EQ(bench::scenarios::run(job, result), BENCH_SKIPPED);
 }
 
-TEST(Scenarios, WindowAbove65536_Run_IsSkippedBeforeBuildingAnything) {
+TEST(Scenarios, WindowAboveTheLimit_Run_IsSkippedBeforeBuildingAnything) {
     bench::TestHost host;
     fillBackground(host);
 
     bench_job job = makeJob(host, "add_join", BENCH_MODE_CHECK, 1);
-    job.window = 1u << 20;
+    job.window = bench::MAX_WINDOW * 2;
     bench_result result {};
 
     EXPECT_EQ(bench::scenarios::run(job, result), BENCH_SKIPPED);
+}
+
+TEST(Scenarios, WindowAtTheLimit_AddJoin_Runs) {
+    bench::TestHost host;
+    fillBackground(host);
+
+    bench_job job = makeJob(host, "add_join", BENCH_MODE_CHECK, 1);
+    job.window = bench::MAX_WINDOW;
+    bench_result result {};
+
+    EXPECT_EQ(bench::scenarios::run(job, result), BENCH_OK) << result.message;
+}
+
+TEST(Scenarios, MapVariants_WindowAboveTheDefault_AreSkippedWithAReason) {
+    for (const char* name : {"sweep_map_16", "far_add_map_1k"}) {
+        bench::TestHost host;
+        fillBackground(host);
+
+        bench_job job = makeJob(host, name, BENCH_MODE_CHECK, 1);
+        job.window = 131'072;
+        bench_result result {};
+
+        EXPECT_EQ(bench::scenarios::run(job, result), BENCH_SKIPPED) << name;
+
+        bool explained {false};
+        for (const std::string& message : host.messages)
+            if (message.find("would hold the levels") != std::string::npos) explained = true;
+        EXPECT_TRUE(explained) << name;
+    }
 }
 
 // --------------------------
