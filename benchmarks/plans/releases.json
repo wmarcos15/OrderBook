@@ -1,0 +1,113 @@
+{
+  "name": "releases",
+  "specs": [
+    "v1.0.0",
+    "v2.0.0",
+    "v2.1.0",
+    "v2.2.0",
+    "v2.2.1",
+    "v2.3.0",
+    "v2.3.1"
+  ],
+  "libs": [
+    "v1.0.0",
+    "v2.0.0",
+    "v2.1.0",
+    "v2.2.0",
+    "v2.2.1",
+    "v2.3.0",
+    "v2.3.1"
+  ],
+  "rounds": 6,
+  "seed": 1,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda",
+      "file": "itch-2025-nvda.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    },
+    {
+      "name": "itch-2025-qqq",
+      "file": "itch-2025-qqq.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    },
+    {
+      "name": "cb-2026-11-01-btc",
+      "file": "cb-2026-11-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    },
+    {
+      "name": "gen-typical-drift0",
+      "file": "gen-typical-drift0.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ]
+    },
+    {
+      "name": "scn-typical",
+      "scenario": "all@typical",
+      "background": "bg-typical.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "ops_per_sample": 100000,
+      "samples": 2
+    },
+    {
+      "name": "scn-large",
+      "scenario": "all@large",
+      "background": "bg-large.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "ops_per_sample": 100000,
+      "samples": 2
+    }
+  ],
+  "compare": [
+    [
+      "v1.0.0",
+      "v2.0.0"
+    ],
+    [
+      "v2.0.0",
+      "v2.1.0"
+    ],
+    [
+      "v2.1.0",
+      "v2.2.0"
+    ],
+    [
+      "v2.2.0",
+      "v2.2.1"
+    ],
+    [
+      "v2.2.1",
+      "v2.3.0"
+    ],
+    [
+      "v2.3.0",
+      "v2.3.1"
+    ],
+    [
+      "v2.0.0",
+      "v2.3.1"
+    ],
+    [
+      "v1.0.0",
+      "v2.3.1"
+    ]
+  ]
+}
