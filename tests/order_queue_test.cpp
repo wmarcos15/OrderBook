@@ -189,3 +189,11 @@ TEST_F(OrderQueueTest, Unlinked_CanJoinAnotherQueue) {
     expectHolds(queue_, {1, 3});
     expectHolds(other, {9, 2});
 }
+
+// --------------------------
+// Sizes
+// --------------------------
+TEST(OrderLayoutTest, NodeAndOrder_HaveTheirSizes) {
+    EXPECT_EQ(sizeof(OrderNode), 64u);
+    EXPECT_EQ(sizeof(Order), 40u);
+}

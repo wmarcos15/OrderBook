@@ -135,3 +135,26 @@ TEST_P(MarketOrderTest, QuantityOfZeroWithOrdersToTake_ThrowsAndLeavesNoTrace) {
     EXPECT_EQ(snapshotOf(book_), before);
     EXPECT_EQ(rest(other_, 100, 50), resting + 1);
 }
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(MarketOrderTest, Of5BillionOverTwoOrdersOf3Billion_TradesAndLevelKeepsTheRest) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    Trades trades = market(5'000'000'000).trades;
+
+    EXPECT_EQ(tradeQuantities(trades), (Quantities {3'000'000'000, 2'000'000'000}));
+    expectLevel(other_, 100, 1'000'000'000, 1);
+}
+
+TEST_P(MarketOrderTest, Of7BillionOverTwoOrdersOf3Billion_RemainderDiscarded) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    Trades trades = market(7'000'000'000).trades;
+
+    EXPECT_EQ(tradeQuantities(trades), (Quantities {3'000'000'000, 3'000'000'000}));
+    expectEmptyBook(book_);
+}

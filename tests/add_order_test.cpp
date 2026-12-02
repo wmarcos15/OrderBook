@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
@@ -183,4 +184,27 @@ TEST_P(AddOrderTest, TenThousandOrdersAtOnePrice_SweptInOrderOfArrival) {
         ASSERT_EQ((side_ == Side::buy) ? trade.bidID : trade.askID, id);
     }
     expectEmptyBook(book_);
+}
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(AddOrderTest, OrderOf5Billion_RestsAndReadsBackExactly) {
+    OrderID id = rest(side_, 100, 5'000'000'000);
+
+    const Order* order = book_.getOrder(id);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->getStartQuantity(), 5'000'000'000u);
+    EXPECT_EQ(order->getRemainingQuantity(), 5'000'000'000u);
+    expectLevel(side_, 100, 5'000'000'000, 1);
+}
+
+TEST_P(AddOrderTest, LargestQuantity_RestsAndTheLevelTotalEqualsIt) {
+    constexpr Quantity LARGEST = std::numeric_limits<Quantity>::max();
+
+    OrderID id = rest(side_, 100, LARGEST);
+
+    ASSERT_NE(book_.getOrder(id), nullptr);
+    EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), LARGEST);
+    expectLevel(side_, 100, LARGEST, 1);
 }

@@ -161,3 +161,16 @@ TEST_P(CancelOrderTest, OneSide_TheOtherIsUntouched) {
     expectBest(other_, otherID);
     expectLevel(other_, 102, 75, 1);
 }
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(CancelOrderTest, MiddleOfThreeOrdersOf3Billion_TotalIsExactly6Billion) {
+    rest(side_, 100, 3'000'000'000);
+    OrderID id = rest(side_, 100, 3'000'000'000);
+    rest(side_, 100, 3'000'000'000);
+
+    book_.cancelOrder(id);
+
+    expectLevel(side_, 100, 6'000'000'000, 2);
+}

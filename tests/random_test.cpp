@@ -46,6 +46,7 @@ struct RunConfig {
     bool large {false};
     // The most ticks the middle moves in a step, in a trend that flips now and then. 0 keeps it still
     Price driftTicks {0};
+    Quantity quantityUnit {1};
 };
 
 class RandomRun {
@@ -149,7 +150,7 @@ private:
         Side side = pickSide();
         OwnerID owner = pickOwner();
         Price price = pickPrice(side, false);
-        Quantity quantity = pick<Quantity>(1, 30);
+        Quantity quantity = pick<Quantity>(1, 30) * config_.quantityUnit;
 
         OrderResult expected = reference_.add(owner, type, side, price, quantity);
         compare(book_.addOrder(owner, type, side, price, quantity), expected);
@@ -159,7 +160,7 @@ private:
     void addMarketOrder() {
         Side side = pickSide();
         OwnerID owner = pickOwner();
-        Quantity quantity = pick<Quantity>(1, 60);
+        Quantity quantity = pick<Quantity>(1, 60) * config_.quantityUnit;
 
         OrderResult expected = reference_.addMarket(owner, side, quantity);
         compare(book_.addMarketOrder(owner, side, quantity), expected);
@@ -177,7 +178,7 @@ private:
         OrderID id = pickID();
         const Order* order = book_.getOrder(id);
         Price price = (order != nullptr && chance(30)) ? order->getPrice() : pickPrice(pickSide(), true);
-        Quantity quantity = pick<Quantity>(1, 30);
+        Quantity quantity = pick<Quantity>(1, 30) * config_.quantityUnit;
 
         std::optional<OrderResult> expected = reference_.modify(id, price, quantity);
         std::optional<OrderResult> actual = book_.modifyOrder(id, price, quantity);
@@ -440,4 +441,14 @@ TEST(RandomTest, DefaultBandWithAWindowOf64AndADrift_MatchesTheReference) {
     EXPECT_GT(run.counts().trades, 1'000u);
     EXPECT_GT(run.counts().movedOrders, 100u);
     EXPECT_GT(run.counts().rejected, 100u);
+}
+
+TEST(RandomTest, QuantitiesAbove2Pow32_MatchTheReference) {
+    RandomRun run({BookConfig {1, 1, 100'000}, 15, 400, 0, 13579, false, 0, 1'000'000'000});
+
+    run.run();
+
+    EXPECT_GT(run.counts().trades, 1'000u);
+    EXPECT_GT(run.counts().killedOrders, 50u);
+    EXPECT_GT(run.counts().movedOrders, 100u);
 }

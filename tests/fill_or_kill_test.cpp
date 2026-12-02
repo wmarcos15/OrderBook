@@ -140,3 +140,23 @@ TEST_P(FillOrKillTest, Killed_ConsumesAnID) {
 
     EXPECT_EQ(rest(side_, 100, 50), killed + 1);
 }
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(FillOrKillTest, Of5BillionOverTwoOrdersOf3Billion_FilledAndLevelKeepsTheRest) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    Trades trades = add(OrderType::FOK, side_, 100, 5'000'000'000).trades;
+
+    EXPECT_EQ(tradeQuantities(trades), (Quantities {3'000'000'000, 2'000'000'000}));
+    expectLevel(other_, 100, 1'000'000'000, 1);
+}
+
+TEST_P(FillOrKillTest, Of7BillionOverTwoOrdersOf3Billion_Killed) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    expectKilled(100, 7'000'000'000);
+}

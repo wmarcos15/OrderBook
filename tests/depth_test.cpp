@@ -175,3 +175,22 @@ TEST_P(DepthTest, BookChangedAfterwards_EarlierResultUnchanged) {
     EXPECT_EQ(before[0].count, 1u);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{99, 30, 1}}));
 }
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(DepthTest, TwoOrdersOf3Billion_LevelShowsTheirSum) {
+    rest(side_, 100, 3'000'000'000);
+    rest(side_, 100, 3'000'000'000);
+
+    expectLevel(side_, 100, 6'000'000'000, 2);
+    EXPECT_EQ(levelsOf(book_, side_), at(Levels {{100, 6'000'000'000, 2}}));
+}
+
+TEST_P(DepthTest, TwoOrdersOf2Pow31_LevelShowsTheirSumAndNotZero) {
+    rest(side_, 100, 2'147'483'648);
+    rest(side_, 100, 2'147'483'648);
+
+    expectLevel(side_, 100, 4'294'967'296, 2);
+    EXPECT_EQ(levelsOf(book_, side_), at(Levels {{100, 4'294'967'296, 2}}));
+}
