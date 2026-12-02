@@ -114,7 +114,7 @@ TEST(BookConfigTest, Constructor_WindowSizeAboveTheLimit_ThrowsAndNamesTheCost) 
 
     for (std::size_t size : {std::size_t {1} << 25, LARGEST}) {
         expectRejectedWith({.maxPrice = 100, .windowSize = size},
-            "windowSize (" + std::to_string(size) + ") is above the largest, 16777216; each slot takes 24 bytes");
+            "windowSize (" + std::to_string(size) + ") is above the largest, 16777216; each slot takes 32 bytes");
     }
 }
 

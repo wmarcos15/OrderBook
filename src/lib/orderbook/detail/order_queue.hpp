@@ -7,17 +7,16 @@ namespace orderbook::detail {
 
 struct LevelData {
     Quantity qty_ {0};
-    Quantity count_ {0};
+    std::size_t count_ {0};
 };
 
-struct OrderQueue;
+struct Level;
 
 struct OrderNode {
     Order order;
     OrderNode* prev {nullptr};
     OrderNode* next {nullptr};
-    OrderQueue* level {nullptr};
-    LevelData* levelData {nullptr};
+    Level* level {nullptr};
 
     explicit OrderNode(const Order& o) : order(o) {}
 };

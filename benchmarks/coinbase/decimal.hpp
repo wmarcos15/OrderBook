@@ -52,7 +52,7 @@ inline std::optional<std::uint64_t> parseSatoshis(std::string_view text) {
 }
 
 // The book quantity of an order with this many satoshis, in units of unit satoshis: rounded up so
-// that a live order is never 0, clipped to what the engine can hold
+// that a live order is never 0, clipped to what the replay format and the older releases can hold
 inline std::uint32_t unitsOf(std::uint64_t satoshis, std::uint64_t unit) {
     std::uint64_t units = (satoshis + unit - 1) / unit;
     return units > MAX_UNITS ? MAX_UNITS : static_cast<std::uint32_t>(units);

@@ -599,3 +599,35 @@ TEST(TickWindowTest, FarPrices_OnTheTick_RestAndOffTheTickThrow) {
     EXPECT_EQ(snapshotOf(book), before);
     EXPECT_EQ(levelsOf(book, Side::buy), (Levels {{500'000, 5, 1}, {100'000, 6, 1}}));
 }
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(PriceWindowTest, FarLevelOf6Billion_WindowMovesToIt_TotalIsPreserved) {
+    OrderID near = rest(side_, MARKET, 5);
+    rest(side_, MARKET - FAR, 3'000'000'000);
+    rest(side_, MARKET - FAR, 3'000'000'000);
+    expectLevel(side_, MARKET - FAR, 6'000'000'000, 2);
+
+    book_.cancelOrder(near);
+    rest(side_, MARKET - FAR + 10, 5);
+
+    expectLevel(side_, MARKET - FAR, 6'000'000'000, 2);
+    EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET - FAR + 10, 5, 1}, {MARKET - FAR, 6'000'000'000, 2}}));
+}
+
+TEST_P(PriceWindowTest, Modify_HugeOrderFromNearToFarAndBack_LevelsAreExact) {
+    rest(side_, MARKET + 10, 1);
+    OrderID id = rest(side_, MARKET, 6'000'000'000);
+    rest(side_, MARKET, 3'000'000'000);
+
+    auto toFar = book_.modifyOrder(id, at(MARKET - FAR), 6'000'000'000);
+
+    ASSERT_TRUE(toFar.has_value());
+    EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 3'000'000'000, 1}, {MARKET - FAR, 6'000'000'000, 1}}));
+
+    auto toNear = book_.modifyOrder(toFar->orderID, at(MARKET), 6'000'000'000);
+
+    ASSERT_TRUE(toNear.has_value());
+    EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 9'000'000'000, 2}}));
+}

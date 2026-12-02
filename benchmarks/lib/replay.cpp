@@ -343,8 +343,8 @@ class Replay {
                     Book& book = books_.at(expected.book);
                     std::int32_t bid = book.bestBid();
                     std::int32_t ask = book.bestAsk();
-                    std::uint32_t bidQty = bid != 0 ? book.levelQty(false, bid) : 0;
-                    std::uint32_t askQty = ask != 0 ? book.levelQty(true, ask) : 0;
+                    std::uint64_t bidQty = bid != 0 ? book.levelQty(false, bid) : 0;
+                    std::uint64_t askQty = ask != 0 ? book.levelQty(true, ask) : 0;
                     std::uint32_t resting = static_cast<std::uint32_t>(book.size());
 
                     if (bid != expected.best_bid || ask != expected.best_ask || bidQty != expected.bid_qty

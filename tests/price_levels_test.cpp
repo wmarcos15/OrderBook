@@ -130,8 +130,7 @@ protected:
         EXPECT_EQ(level->data.qty_, quantity);
         EXPECT_EQ(level->data.count_, ids.size());
         for (const OrderNode* node = level->queue.head; node != nullptr; node = node->next) {
-            EXPECT_EQ(node->level, &level->queue);
-            EXPECT_EQ(node->levelData, &level->data);
+            EXPECT_EQ(node->level, level);
         }
     }
 
@@ -172,7 +171,7 @@ TEST_P(PriceLevelsTest, Add_EveryPriceOfTheWindow_RestsInsideIt) {
         Cursor best = bestAt(levels_, side_);
         EXPECT_EQ(best.price, priceAt(index));
         EXPECT_EQ(best.position, positionAt(index)) << "index " << index;
-        EXPECT_EQ(node->level, &best.level->queue);
+        EXPECT_EQ(node->level, best.level);
         levels_.remove(node);
     }
 }
@@ -260,8 +259,8 @@ TEST_P(PriceLevelsTest, Add_InsideAndOutsideSameSide_EachGoesToItsPlace) {
     OrderNode* inside = addNode(side_, FIRST + 2, 10);
     OrderNode* outside = addNode(side_, 100, 20);
 
-    EXPECT_EQ(inside->level, &levels_.levelOf(side_, priceAt(FIRST + 2))->queue);
-    EXPECT_EQ(outside->level, &levels_.levelOf(side_, priceAt(100))->queue);
+    EXPECT_EQ(inside->level, levels_.levelOf(side_, priceAt(FIRST + 2)));
+    EXPECT_EQ(outside->level, levels_.levelOf(side_, priceAt(100)));
     expectLevel(side_, FIRST + 2, {1}, 10);
     expectLevel(side_, 100, {2}, 20);
     EXPECT_NE(inside->level, outside->level);
@@ -440,9 +439,9 @@ TEST_P(PriceLevelsTest, Add_FarEntriesComeAndGo_NodesKeepPointingToTheirLevel) {
 
     EXPECT_EQ(levels_.levelOf(side_, priceAt(2'000)), level);
     EXPECT_EQ(levels_.levelOf(other_, priceAt(7'000)), farLevel);
-    EXPECT_EQ(first->level, &level->queue);
-    EXPECT_EQ(second->levelData, &level->data);
-    EXPECT_EQ(far->level, &farLevel->queue);
+    EXPECT_EQ(first->level, level);
+    EXPECT_EQ(second->level, level);
+    EXPECT_EQ(far->level, farLevel);
     expectLevel(side_, 2'000, {1, 2}, 30);
     expectLevel(other_, 7'000, {3}, 30);
 
@@ -466,7 +465,7 @@ TEST_P(PriceLevelsTest, Remove_EmptiedFarLevel_ItIsErasedAndCanBeRebuilt) {
 
     expectLevel(side_, 100, {3}, 25);
     expectWalk(side_, {200, 100});
-    EXPECT_EQ(again->level, &levels_.levelOf(side_, priceAt(100))->queue);
+    EXPECT_EQ(again->level, levels_.levelOf(side_, priceAt(100)));
 }
 
 // --------------------------
@@ -948,8 +947,8 @@ protected:
         EXPECT_EQ(levels.levelOf(side_, priceAt(FIRST + 1)), insideLevel_);
         EXPECT_EQ(levels.levelOf(side_, priceAt(100)), outsideLevel_);
         EXPECT_EQ(levels.levelOf(other_, priceAt(6'000)), otherOutsideLevel_);
-        EXPECT_EQ(outsideFirst_->level, &outsideLevel_->queue);
-        EXPECT_EQ(otherOutside_->levelData, &otherOutsideLevel_->data);
+        EXPECT_EQ(outsideFirst_->level, outsideLevel_);
+        EXPECT_EQ(otherOutside_->level, otherOutsideLevel_);
         expectWalk(levels, side_, {FIRST + 1, 100});
         expectWalk(levels, other_, {FIRST + 5, 6'000});
     }
@@ -1021,7 +1020,7 @@ TEST_P(MovedPriceLevelsTest, MovedFrom_AssignedANewOne_IsUsableAndTargetIsUntouc
     OrderNode* node = addNode(side_, 100, 40);
     OrderNode* inside = addNode(side_, FIRST + 3, 40);
 
-    EXPECT_EQ(node->level, &levels_.levelOf(side_, priceAt(100))->queue);
+    EXPECT_EQ(node->level, levels_.levelOf(side_, priceAt(100)));
     EXPECT_EQ(walkedPrices(levels_, side_), pricesAt({FIRST + 3, 100}));
     EXPECT_EQ(bestAt(levels_, other_).level, nullptr);
     expectHoldsEverything(target_);
@@ -1227,8 +1226,7 @@ static void expectNodesPointToTheirLevels(const PriceLevels& levels) {
             EXPECT_EQ(cursor.level, levels.levelOf(side, cursor.price)) << "price " << cursor.price;
             EXPECT_EQ(backwardIDs(cursor.level->queue).size(), cursor.level->data.count_) << "price " << cursor.price;
             for (const OrderNode* node = cursor.level->queue.head; node != nullptr; node = node->next) {
-                EXPECT_EQ(node->level, &cursor.level->queue) << "order " << node->order.getID();
-                EXPECT_EQ(node->levelData, &cursor.level->data) << "order " << node->order.getID();
+                EXPECT_EQ(node->level, cursor.level) << "order " << node->order.getID();
             }
         }
     }
@@ -1700,8 +1698,7 @@ static void runRandomMoves(std::size_t windowSize, unsigned seed) {
             ASSERT_EQ(cursor.level->data.qty_, expectedQuantity) << "step " << step;
             ASSERT_EQ(cursor.level->data.count_, expectedIDs.size()) << "step " << step;
             for (const OrderNode* node = cursor.level->queue.head; node != nullptr; node = node->next) {
-                ASSERT_EQ(node->level, &cursor.level->queue) << "step " << step;
-                ASSERT_EQ(node->levelData, &cursor.level->data) << "step " << step;
+                ASSERT_EQ(node->level, cursor.level) << "step " << step;
             }
         }
     };

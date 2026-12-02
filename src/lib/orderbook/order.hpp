@@ -8,16 +8,16 @@ namespace orderbook {
 class Order {
     private:
         OrderID id_;
-        OrderType type_;
-        Side side_;
-        Price price_;
         Quantity startQuantity_;
         Quantity remainingQuantity_;
+        Price price_;
         OwnerID ownerID_;
+        OrderType type_;
+        Side side_;
 
     public:
         Order(OrderID id, OwnerID owner, OrderType type, Side side, Price price, Quantity quantity)
-            : id_ {id}, type_ {type}, side_ {side}, price_ {price}, startQuantity_ {quantity}, remainingQuantity_ {quantity}, ownerID_ {owner} {}
+            : id_ {id}, startQuantity_ {quantity}, remainingQuantity_ {quantity}, price_ {price}, ownerID_ {owner}, type_ {type}, side_ {side} {}
 
         OrderID getID() const {return id_;}
         OrderType getType() const {return type_;}

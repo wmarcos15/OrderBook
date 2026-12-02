@@ -293,3 +293,44 @@ TEST_P(ModifyOrderTest, ModifiedOrderFilledLater_TradeCarriesItsOwner) {
     ASSERT_EQ(result.trades.size(), 1u);
     expectTrade(result.trades[0], result.orderID, moved->orderID, 100, 50);
 }
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(ModifyOrderTest, QuantityDownFrom6BillionTo5Billion_KeepsTheIDAndTheTotalDropsExactly) {
+    OrderID id = rest(side_, 98, 6'000'000'000);
+    rest(side_, 98, 3'000'000'000);
+
+    auto result = modify(id, 98, 5'000'000'000);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->orderID, id);
+    EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 5'000'000'000u);
+    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 6'000'000'000u);
+    expectLevel(side_, 98, 8'000'000'000, 2);
+}
+
+TEST_P(ModifyOrderTest, QuantityUpFrom6BillionTo7Billion_GetsANewIDAndTheTotalIsExact) {
+    OrderID id = rest(side_, 98, 6'000'000'000);
+    OrderID behind = rest(side_, 98, 3'000'000'000);
+
+    auto result = modify(id, 98, 7'000'000'000);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NE(result->orderID, id);
+    EXPECT_EQ(book_.getOrder(id), nullptr);
+    EXPECT_EQ(book_.getOrder(result->orderID)->getStartQuantity(), 7'000'000'000u);
+    expectBest(side_, behind);
+    expectLevel(side_, 98, 10'000'000'000, 2);
+}
+
+TEST_P(ModifyOrderTest, PriceChangeOfAn8BillionOrder_BothLevelsAreExact) {
+    OrderID id = rest(side_, 98, 8'000'000'000);
+    rest(side_, 98, 3'000'000'000);
+    rest(side_, 99, 4'000'000'000);
+
+    auto result = modify(id, 99, 8'000'000'000);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(levelsOf(book_, side_), at(Levels {{99, 12'000'000'000, 2}, {98, 3'000'000'000, 1}}));
+}

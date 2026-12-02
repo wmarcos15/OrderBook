@@ -34,7 +34,7 @@ constexpr std::uint64_t MILLION = 1'000'000;
 constexpr std::size_t DEPTH_LEVELS = 64;
 constexpr std::uint64_t NO_DEATH = UINT64_MAX;
 constexpr std::size_t MAX_ORDERS = 4'096;
-constexpr Quantity MAX_QTY = Quantity {1} << 31;
+constexpr Qty MAX_QTY = Qty {1} << 31;
 
 std::uint32_t thresholdOf(double probability) {
     double scaled = std::min(std::max(probability, 0.0), 1.0) * 4294967296.0;
@@ -268,7 +268,7 @@ void Generator::addResidents() {
                 std::uint64_t size = sizes[next++];
                 std::uint64_t orders = (std::uint64_t {1} << size) + rng_.below(std::uint64_t {1} << size);
                 for (std::uint64_t k {0}; k < orders; ++k) {
-                    Quantity qty = sampleSize();
+                    Qty qty = sampleSize();
                     OrderID id = nextID_;
                     orderbook::OrderResult result = book_->addOrder(nextOwner(), OrderType::GTC, sideOf(buy), price, qty);
                     checkID(result, id);
@@ -396,9 +396,9 @@ std::int64_t Generator::sampleMove() {
     return (bucket > 53) ? move : -move;
 }
 
-Quantity Generator::sampleSize() {
+Qty Generator::sampleSize() {
     const auto& [low, high] = sizeRange_[size_.sample(rng_)];
-    return low + static_cast<Quantity>(rng_.below(std::uint64_t {high} - low + 1));
+    return low + static_cast<Qty>(rng_.below(std::uint64_t {high} - low + 1));
 }
 
 // Orders touched by a group: 0 to 15 exact, then uniform inside a power of two
@@ -423,7 +423,7 @@ std::uint64_t Generator::sampleLifetime(std::size_t row) {
 // Messages
 // --------------------------
 
-void Generator::fillRecord(Event& event, std::uint8_t op, bool sell, Price price, Quantity qty,
+void Generator::fillRecord(Event& event, std::uint8_t op, bool sell, Price price, Qty qty,
         std::uint32_t aux, OrderID id) const {
     event.record.op = op;
     event.record.flags = sell ? BENCH_FLAG_SELL : 0;
@@ -444,7 +444,7 @@ void Generator::cancelNow(OrderID id, Event& event) {
     if (order == nullptr)
         throw std::logic_error("scheduled order is not in the book");
 
-    event.oldQty = order->getRemainingQuantity();
+    event.oldQty = static_cast<Qty>(order->getRemainingQuantity());
     event.oldPrice = order->getPrice();
     fillRecord(event, BENCH_OP_CANCEL, order->getSide() == Side::sell, event.oldPrice, event.oldQty, 0, id);
 
@@ -508,7 +508,7 @@ void Generator::add(bool buy, Event& event) {
         price = clampPrice(buy, static_cast<Price>(std::clamp<std::int64_t>(raw, BAND_MIN, BAND_MAX)));
     }
 
-    Quantity qty = sampleSize();
+    Qty qty = sampleSize();
     std::uint64_t life = sampleLifetime(lifeRow(improves, distance));
 
     OrderID id = nextID_;
@@ -553,16 +553,16 @@ bool Generator::cancel(bool buy, Event& event) {
 
     OrderID id = live_[side][rng_.below(live_[side].size())].id;
     const Order* order = book_->getOrder(id);
-    Quantity remaining = order->getRemainingQuantity();
+    Qty remaining = static_cast<Qty>(order->getRemainingQuantity());
     if (remaining < 2) return false;
 
     // Decile k removes between k tenths and k + 1 tenths of what is left
     std::size_t decile = std::min<std::size_t>(9, share_.sample(rng_));
     double share = (static_cast<double>(decile) + rng_.uniform()) / 10.0;
-    Quantity removed = std::clamp<Quantity>(static_cast<Quantity>(share * remaining), 1, remaining - 1);
+    Qty removed = std::clamp<Qty>(static_cast<Qty>(share * remaining), 1, remaining - 1);
 
     Price price = order->getPrice();
-    Quantity newQty = remaining - removed;
+    Qty newQty = remaining - removed;
     auto result = book_->modifyOrder(id, price, newQty);
     if (!result || result->orderID != id)
         throw std::logic_error("a partial cancel changed the order");
@@ -582,7 +582,7 @@ bool Generator::replace(bool buy, Event& event) {
     OrderID id = live_[side][rng_.below(live_[side].size())].id;
     const Order* order = book_->getOrder(id);
     Price oldPrice = order->getPrice();
-    Quantity qty = order->getRemainingQuantity();
+    Qty qty = static_cast<Qty>(order->getRemainingQuantity());
 
     // A move to the same price would not lose the place in the queue, so draw again
     Price price = oldPrice;
@@ -622,7 +622,7 @@ bool Generator::execute(bool restingBuy, Event& event) {
     double high = (bucket < 16) ? RATIO_EDGES[bucket] : RATIO_LAST_HIGH;
     double ratio = low + (high - low) * rng_.uniform();
     if (bucket == RATIO_EXACT) ratio = 1.0;
-    Quantity qty = static_cast<Quantity>(std::clamp(ratio * depth + 0.5, 1.0, static_cast<double>(MAX_QTY)));
+    Qty qty = static_cast<Qty>(std::clamp(ratio * depth + 0.5, 1.0, static_cast<double>(MAX_QTY)));
 
     // The group touches the measured number of levels and orders, and takes no more than they hold
     std::size_t reach = std::clamp<std::size_t>(levelsTouched_.sample(rng_), 1, DEPTH_LEVELS);
@@ -635,16 +635,16 @@ bool Generator::execute(bool restingBuy, Event& event) {
         reachable += level.quantity;
         orders += level.count;
     }
-    qty = static_cast<Quantity>(std::min<std::uint64_t>(qty, reachable));
+    qty = static_cast<Qty>(std::min<std::uint64_t>(qty, reachable));
 
     // A single level has its first order exactly and the others at its average size; several
     // levels take their orders at the average size of them all
     takes = std::max(takes, levels.size());
     if (levels.size() == 1 && orders > takes) {
         std::uint64_t few = best->getRemainingQuantity() + (takes - 1) * (reachable / orders);
-        qty = static_cast<Quantity>(std::min<std::uint64_t>(qty, few));
+        qty = static_cast<Qty>(std::min<std::uint64_t>(qty, few));
     } else if (orders > takes) {
-        qty = std::max<Quantity>(1, static_cast<Quantity>(std::min<std::uint64_t>(qty, reachable * takes / orders)));
+        qty = std::max<Qty>(1, static_cast<Qty>(std::min<std::uint64_t>(qty, reachable * takes / orders)));
     }
 
     // The limit is the level where the quantity runs out
@@ -664,13 +664,13 @@ bool Generator::execute(bool restingBuy, Event& event) {
     Quantity filled {0};
     for (const orderbook::Trade& trade : result.trades) {
         OrderID resting = restingBuy ? trade.bidID : trade.askID;
-        event.fills.push_back({resting, trade.price, trade.quantity});
+        event.fills.push_back({resting, trade.price, static_cast<Qty>(trade.quantity)});
         filled += trade.quantity;
         if (book_->getOrder(resting) == nullptr) removeLive(resting);
     }
 
     event.newID = id;
-    fillRecord(event, BENCH_OP_IOC, restingBuy, limit, qty, filled, id);
+    fillRecord(event, BENCH_OP_IOC, restingBuy, limit, qty, static_cast<Qty>(filled), id);
     event.record.flags |= BENCH_FLAG_NEW_ID;
     ++stats_.iocs;
     stats_.iocFills += event.fills.size();
@@ -760,7 +760,7 @@ std::vector<bench_record> Generator::begin() {
         OrderID id;
         bool buy;
         Price price;
-        Quantity qty;
+        Qty qty;
         std::uint64_t death;
     };
 
@@ -768,7 +768,7 @@ std::vector<bench_record> Generator::begin() {
     for (std::size_t side {0}; side < 2; ++side) {
         for (const Live& live : live_[side]) {
             const Order* order = book_->getOrder(live.id);
-            saved.push_back({live.id, side == 0, order->getPrice(), order->getRemainingQuantity(), live.death});
+            saved.push_back({live.id, side == 0, order->getPrice(), static_cast<Qty>(order->getRemainingQuantity()), live.death});
         }
     }
     std::sort(saved.begin(), saved.end(), [](const Saved& a, const Saved& b) {return a.id < b.id;});
@@ -819,11 +819,11 @@ bench_checkpoint checkpointOf(const orderbook::OrderBook& book, std::uint64_t re
     const Order* ask = book.getBestAsk();
     if (bid) {
         point.best_bid = bid->getPrice();
-        point.bid_qty = book.getLevelQuantity(Side::buy, bid->getPrice());
+        point.bid_qty = static_cast<Qty>(book.getLevelQuantity(Side::buy, bid->getPrice()));
     }
     if (ask) {
         point.best_ask = ask->getPrice();
-        point.ask_qty = book.getLevelQuantity(Side::sell, ask->getPrice());
+        point.ask_qty = static_cast<Qty>(book.getLevelQuantity(Side::sell, ask->getPrice()));
     }
     point.resting = static_cast<std::uint32_t>(book.size());
     return point;
