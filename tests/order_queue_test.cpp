@@ -54,7 +54,6 @@ TEST_F(OrderQueueTest, NewNode_IsUnlinked) {
 
     expectUnlinked(node);
     EXPECT_EQ(node.level, nullptr);
-    EXPECT_EQ(node.levelData, nullptr);
     EXPECT_EQ(node.order.getID(), 7u);
 }
 

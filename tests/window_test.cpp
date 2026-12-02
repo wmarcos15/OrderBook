@@ -107,8 +107,7 @@ protected:
         EXPECT_EQ(level.data.qty_, quantity);
         EXPECT_EQ(level.data.count_, ids.size());
         for (const OrderNode* node = level.queue.head; node != nullptr; node = node->next) {
-            EXPECT_EQ(node->level, &level.queue);
-            EXPECT_EQ(node->levelData, &level.data);
+            EXPECT_EQ(node->level, &level);
         }
     }
 
@@ -267,8 +266,8 @@ TEST_P(WindowTest, PlaceAt_ThenAdd_OrdersGoToTheNewPositions) {
     place(window_, &node);
     place(window_, &otherNode);
 
-    EXPECT_EQ(node.level, &window_.level(3).queue);
-    EXPECT_EQ(otherNode.level, &window_.level(6).queue);
+    EXPECT_EQ(node.level, &window_.level(3));
+    EXPECT_EQ(otherNode.level, &window_.level(6));
     EXPECT_EQ(walk(window_, side_), (Positions {3}));
     EXPECT_EQ(walk(window_, other_), (Positions {6}));
 
@@ -293,7 +292,7 @@ TEST_P(WindowTest, Holds_NodeOfAnotherWindowOrOfNoLevel_IsFalse) {
     OrderNode unplaced(Order(2, OWNER, OrderType::GTC, side_, BASE_PRICE, 10));
     Level elsewhere;
     OrderNode onTheStack(Order(3, OWNER, OrderType::GTC, side_, BASE_PRICE, 10));
-    onTheStack.levelData = &elsewhere.data;
+    onTheStack.level = &elsewhere;
 
     EXPECT_FALSE(window_.holds(&inOther));
     EXPECT_FALSE(window_.holds(&unplaced));
@@ -329,8 +328,7 @@ TEST_P(WindowTest, Add_AtEachPosition_NodeUsesTheLevelOfItsPosition) {
     for (std::size_t position {0}; position < SIZE; ++position) {
         OrderNode* node = addNode(side_, position, 10);
 
-        EXPECT_EQ(node->level, &window_.level(at(position)).queue) << "position " << position;
-        EXPECT_EQ(node->levelData, &window_.level(at(position)).data) << "position " << position;
+        EXPECT_EQ(node->level, &window_.level(at(position))) << "position " << position;
         expectLevel(position, {node->order.getID()}, 10);
         window_.remove(node);
     }
@@ -607,7 +605,7 @@ TEST_P(WindowTest, SizeOfOne_TheOnlyLevelWorks) {
     OrderNode node(Order(1, OWNER, OrderType::GTC, side_, 100, 10));
     place(tiny, &node);
 
-    EXPECT_EQ(node.level, &tiny.level(0).queue);
+    EXPECT_EQ(node.level, &tiny.level(0));
     EXPECT_EQ(walk(tiny, side_), (Positions {0}));
     EXPECT_EQ(bestAt(tiny, other_), NONE);
 
@@ -625,8 +623,8 @@ TEST_P(WindowTest, WideWindow_FarGap_IsCrossed) {
     Positions expected {5, 16'380};
     if (side_ == Side::buy) std::reverse(expected.begin(), expected.end());
     EXPECT_EQ(walk(wide, side_), expected);
-    EXPECT_EQ(low.level, &wide.level(5).queue);
-    EXPECT_EQ(high.level, &wide.level(16'380).queue);
+    EXPECT_EQ(low.level, &wide.level(5));
+    EXPECT_EQ(high.level, &wide.level(16'380));
 }
 
 // --------------------------
@@ -730,7 +728,7 @@ TEST_P(MovedWindowTest, MovedFrom_AssignedANewWindow_IsUsableAndTargetIsUntouche
     place(window_, &node);
 
     EXPECT_EQ(window_.level(3).queue.head, &node);
-    EXPECT_EQ(node.level, &window_.level(3).queue);
+    EXPECT_EQ(node.level, &window_.level(3));
     EXPECT_EQ(walk(window_, side_), (Positions {3}));
     EXPECT_EQ(bestAt(window_, other_), NONE);
     expectHoldsEverything(target_);
@@ -835,8 +833,7 @@ TEST(WindowRandomTest, RandomOperations_MatchAModel) {
             if (last != lastSide.end() && last->second != side) ++sideChanges;
             lastSide[price] = side;
 
-            EXPECT_EQ(node->level, &window.level(positionOfPrice(price)).queue) << "step " << step;
-            EXPECT_EQ(node->levelData, &window.level(positionOfPrice(price)).data) << "step " << step;
+            EXPECT_EQ(node->level, &window.level(positionOfPrice(price))) << "step " << step;
         } else if (choice < 70) {
             OrderNode* node = live[std::uniform_int_distribution<std::size_t>(0, live.size() - 1)(generator)];
             Quantity remaining = node->order.getRemainingQuantity();

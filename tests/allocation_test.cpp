@@ -490,8 +490,7 @@ std::vector<LevelState> stateOf(const detail::PriceLevels& levels) {
         for (; cursor.level != nullptr; cursor = (side == Side::buy) ? levels.after<Side::buy>(cursor) : levels.after<Side::sell>(cursor)) {
             EXPECT_EQ(cursor.level, levels.levelOf(side, cursor.price)) << "price " << cursor.price;
             for (const detail::OrderNode* node = cursor.level->queue.head; node != nullptr; node = node->next) {
-                EXPECT_EQ(node->level, &cursor.level->queue) << "order " << node->order.getID();
-                EXPECT_EQ(node->levelData, &cursor.level->data) << "order " << node->order.getID();
+                EXPECT_EQ(node->level, cursor.level) << "order " << node->order.getID();
             }
             state.push_back({side, cursor.price, cursor.level->data.qty_, cursor.level->data.count_, forwardIDs(cursor.level->queue)});
         }

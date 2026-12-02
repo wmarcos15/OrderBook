@@ -108,8 +108,7 @@ private:
         ORDERBOOK_COUNT(mapLevels, result.second);
         Level& level = result.first->second;
 
-        node->level = &level.queue;
-        node->levelData = &level.data;
+        node->level = &level;
         level.queue.pushBack(node);
         ++level.data.count_;
         level.data.qty_ += node->order.getRemainingQuantity();
@@ -117,11 +116,12 @@ private:
 
     template<class Map>
     static void removeOutside(Map& map, OrderNode* node) {
-        node->level->unlink(node);
-        --node->levelData->count_;
-        node->levelData->qty_ -= node->order.getRemainingQuantity();
+        Level& level = *node->level;
+        level.queue.unlink(node);
+        --level.data.count_;
+        level.data.qty_ -= node->order.getRemainingQuantity();
 
-        if (node->level->empty()) map.erase(node->order.getPrice());
+        if (level.queue.empty()) map.erase(node->order.getPrice());
     }
 
     template<class Map>

@@ -10,14 +10,13 @@ struct LevelData {
     Quantity count_ {0};
 };
 
-struct OrderQueue;
+struct Level;
 
 struct OrderNode {
     Order order;
     OrderNode* prev {nullptr};
     OrderNode* next {nullptr};
-    OrderQueue* level {nullptr};
-    LevelData* levelData {nullptr};
+    Level* level {nullptr};
 
     explicit OrderNode(const Order& o) : order(o) {}
 };
