@@ -7,7 +7,7 @@ namespace orderbook::detail {
 
 struct LevelData {
     Quantity qty_ {0};
-    Quantity count_ {0};
+    std::size_t count_ {0};
 };
 
 struct Level;

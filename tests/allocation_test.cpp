@@ -474,7 +474,7 @@ struct LevelState {
     Side side;
     Price price;
     Quantity quantity;
-    Quantity count;
+    std::size_t count;
     std::vector<OrderID> ids;
 
     bool operator==(const LevelState&) const = default;

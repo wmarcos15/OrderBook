@@ -65,7 +65,7 @@ struct AddResult {
 
 struct Level {
     std::int32_t price;
-    std::uint32_t qty;
+    std::uint64_t qty;
     std::size_t count;
 };
 
@@ -192,7 +192,7 @@ public:
         return order ? order->getPrice() : 0;
     }
 
-    std::uint32_t levelQty(bool sell, std::int32_t price) const {
+    std::uint64_t levelQty(bool sell, std::int32_t price) const {
         return book_.getLevelQuantity(sideOf(sell), price);
     }
 
