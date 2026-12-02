@@ -1,6 +1,6 @@
 #pragma once
-#include "bitmap.hpp"
-#include "types.hpp"
+#include "orderbook/detail/bitmap.hpp"
+#include "orderbook/types.hpp"
 
 #include <cassert>
 #include <cstddef>

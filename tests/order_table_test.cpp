@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include "order_table.hpp"
+#include "orderbook/detail/order_table.hpp"
 #include "queue_test_utils.hpp"
 
 using namespace orderbook;

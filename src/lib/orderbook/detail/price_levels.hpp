@@ -1,9 +1,9 @@
 #pragma once
-#include "bench_counters.hpp"
-#include "node_pool.hpp"
-#include "order_queue.hpp"
-#include "types.hpp"
-#include "window.hpp"
+#include "orderbook/detail/bench_counters.hpp"
+#include "orderbook/detail/node_pool.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/window.hpp"
+#include "orderbook/types.hpp"
 
 #include <algorithm>
 #include <bit>

@@ -8,10 +8,10 @@
 #include <random>
 #include <stdexcept>
 #include <utility>
-#include "orderbook.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
 #include "reference_book.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;

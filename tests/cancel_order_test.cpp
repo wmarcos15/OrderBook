@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
-#include "orderbook.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;

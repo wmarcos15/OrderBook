@@ -1,7 +1,7 @@
 #pragma once
-#include "bench_counters.hpp"
-#include "order_queue.hpp"
-#include "types.hpp"
+#include "orderbook/detail/bench_counters.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/types.hpp"
 
 #include <bit>
 #include <cassert>

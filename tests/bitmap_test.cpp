@@ -6,7 +6,7 @@
 #include <set>
 #include <utility>
 #include <vector>
-#include "bitmap.hpp"
+#include "orderbook/detail/bitmap.hpp"
 
 using orderbook::detail::Bitmap;
 
