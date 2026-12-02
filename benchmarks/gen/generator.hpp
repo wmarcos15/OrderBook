@@ -16,18 +16,21 @@
 #include <string>
 #include <vector>
 
+// The replay format is 32-bit, whatever the book takes
+using Qty = std::uint32_t;
+
 // One fill of an IOC: the resting order, its price and the shares taken
 struct Fill {
     orderbook::OrderID id;
     orderbook::Price price;
-    orderbook::Quantity qty;
+    Qty qty;
 };
 
 // What one step of the generator did
 struct Event {
     bench_record record {};
     orderbook::OrderID newID {0};           // what the engine returned (ADD, IOC, MODIFY)
-    orderbook::Quantity oldQty {0};         // the order before a MODIFY or a CANCEL
+    Qty oldQty {0};                         // the order before a MODIFY or a CANCEL
     orderbook::Price oldPrice {0};
     std::vector<Fill> fills;                // IOC only
 
@@ -142,12 +145,12 @@ class Generator {
         orderbook::Price clampPrice(bool buy, orderbook::Price price) const;
         void moveMarket();
         void fillRecord(Event& event, std::uint8_t op, bool sell, orderbook::Price price,
-                orderbook::Quantity qty, std::uint32_t aux, orderbook::OrderID id) const;
+                Qty qty, std::uint32_t aux, orderbook::OrderID id) const;
         orderbook::OwnerID nextOwner() const {return static_cast<orderbook::OwnerID>(nextID_);}
         void checkID(const orderbook::OrderResult& result, orderbook::OrderID expected) const;
 
         std::int64_t sampleMove();
-        orderbook::Quantity sampleSize();
+        Qty sampleSize();
         std::size_t sampleOrders();
         std::uint64_t sampleLifetime(std::size_t row);
 
