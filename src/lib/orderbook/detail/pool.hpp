@@ -8,7 +8,7 @@
 #  define ASAN_UNPOISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
 #endif
 
-#include "bench_counters.hpp"
+#include "orderbook/detail/bench_counters.hpp"
 
 #include <algorithm>
 #include <cstddef>

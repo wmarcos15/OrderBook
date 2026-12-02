@@ -2,7 +2,7 @@
 
 #include "flow_stats.hpp"
 #include "gz_reader.hpp"
-#include "orderbook.hpp"
+#include "orderbook/orderbook.hpp"
 #include "replay_format.hpp"
 
 #include <algorithm>

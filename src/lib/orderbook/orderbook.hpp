@@ -1,11 +1,11 @@
 #pragma once
-#include "types.hpp"
-#include "trade.hpp"
-#include "order.hpp" // so that I can later just import oderbook.hpp into main (less overhead)
-#include "pool.hpp"
-#include "order_queue.hpp"
-#include "order_table.hpp"
-#include "price_levels.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/order_table.hpp"
+#include "orderbook/detail/pool.hpp"
+#include "orderbook/detail/price_levels.hpp"
+#include "orderbook/order.hpp"
+#include "orderbook/trade.hpp"
+#include "orderbook/types.hpp"
 
 #include <algorithm>
 #include <cstddef>

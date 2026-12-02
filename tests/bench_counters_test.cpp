@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 #include <cstdint>
-#include "bench_counters.hpp"
-#include "orderbook.hpp"
-#include "types.hpp"
+#include "orderbook/detail/bench_counters.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
 
 using namespace orderbook;
 using orderbook::detail::benchCounters;

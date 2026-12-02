@@ -2,9 +2,9 @@
 #include <cstddef>
 #include <deque>
 #include <vector>
-#include "order_queue.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/types.hpp"
 #include "queue_test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::detail;

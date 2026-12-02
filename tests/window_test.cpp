@@ -10,12 +10,12 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include "order.hpp"
-#include "order_queue.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/window.hpp"
+#include "orderbook/order.hpp"
+#include "orderbook/types.hpp"
 #include "queue_test_utils.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
-#include "window.hpp"
 
 using namespace orderbook;
 using namespace orderbook::detail;

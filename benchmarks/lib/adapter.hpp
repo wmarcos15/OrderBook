@@ -1,6 +1,10 @@
 #pragma once
 #include "bench_abi.h"
-#include "orderbook.hpp" // the tag's own header, found through the include path
+#if __has_include("orderbook/orderbook.hpp")
+#include "orderbook/orderbook.hpp"
+#else
+#include "orderbook.hpp" // releases up to v2.3.1
+#endif
 
 #include <cstddef>
 #include <cstdint>

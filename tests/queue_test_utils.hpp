@@ -1,6 +1,6 @@
 #pragma once
-#include "order_queue.hpp"
-#include "types.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/types.hpp"
 
 #include <vector>
 

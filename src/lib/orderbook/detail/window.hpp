@@ -1,8 +1,8 @@
 #pragma once
-#include "bitmap.hpp"
-#include "order_queue.hpp"
-#include "side_index.hpp"
-#include "types.hpp"
+#include "orderbook/detail/bitmap.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/side_index.hpp"
+#include "orderbook/types.hpp"
 
 #include <bit>
 #include <cassert>

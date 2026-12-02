@@ -10,13 +10,13 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-#include "order_queue.hpp"
-#include "node_pool.hpp"
-#include "orderbook.hpp"
-#include "price_levels.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/node_pool.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/detail/price_levels.hpp"
 #include "queue_test_utils.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
+#include "orderbook/types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;
