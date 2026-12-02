@@ -659,7 +659,7 @@ python3 benchmarks/report.py bench-data/<session>
 
 `build_libs.sh` takes `NAME=REV` (a git revision, or `.` for the working tree). A bare tag stands for `tag=tag`. `:labels` builds the counting variant, and `+PATCH.diff` applies a patch to the revision.
 
-`run_session.py --dry-run` prints the run list and runs nothing. The terminal stays silent during a session: progress goes to `progress.log` in the session folder. Six plans are in `benchmarks/plans/`:
+`run_session.py --dry-run` prints the run list and runs nothing. The terminal stays silent during a session: progress goes to `progress.log` in the session folder. Seven plans are in `benchmarks/plans/`:
 
 | Plan | What it is for |
 |---|---|
@@ -669,12 +669,19 @@ python3 benchmarks/report.py bench-data/<session>
 | `noise.json` | `main` against itself. Shows how much noise the machine has. |
 | `window.json` | `main` with window sizes 16,384, 32,768 and 65,536. |
 | `patches.json` | `main` against the patches under test. |
+| `releases.json` | About 45 minutes. Every release from v1.0.0 to v2.3.1 on the NVDA, QQQ, BTC and generated days and both scenario books, check and speed only. v2.2.0 and v2.2.1 skip the real days: their price array is smaller than those days' bands. |
 
 An input's `samples` sets the samples of its speed runs (the driver's `--samples`); it is what shortens a scenario run, which ignores `ops_per_sample`. Run with `--build` so both libraries have the current harness.
 
 The session folder is `bench-data/<date-time>/`. Both `bench-data/` and `bench-inputs/` are ignored by git.
 
 `report.py` writes into `report/` inside the first session folder: `verdicts.md`, `health.md`, a causes table per input, and the plots. It needs matplotlib for the plots only (`pip install -r benchmarks/requirements.txt`). `--aa` adds a false-positive check to `health.md`, and `--summary FILE --label LABEL` writes the small summary file that is committed per release.
+
+The summaries are committed in `benchmarks/results/`, one per release or comparison. `plot.py SUMMARY --out DIR` draws the charts for the documentation from one of them: `releases.png`, the time per order on each day for every library, and `operations.png`, single operations with `--base` against `--new` (by default v2.0.0 against the last library). The current ones come from `releases-2026-12-02.json`:
+
+```bash
+python3 benchmarks/plot.py benchmarks/results/releases-2026-12-02.json --out benchmarks/results
+```
 
 The Python tests run with `cd benchmarks && python3 -I -m unittest discover -s . -p '*_test.py'` (and the same with `-s calibrate`). On Linux, `benchmarks/linux_check.sh` builds and runs everything inside the `gcc:15` Docker image, on generated inputs only.
 
@@ -774,15 +781,17 @@ OrderBook/
     ├── profile/
     │   ├── driver.cpp          # orderbook_profile: one operation or a replay in a loop, for a profiler
     │   └── breakdown.py        # samples it and prints where the time goes (macOS)
-    ├── plans/                  # smoke, quick, full, noise, window and patches: what a session runs
+    ├── plans/                  # smoke, quick, full, noise, window, patches and releases: what a session runs
+    ├── results/                # the committed summaries and the charts drawn from them
     ├── build_libs.sh           # one library per git revision
     ├── run_session.py          # runs a plan into bench-data/<date-time>/
     ├── report.py               # a session folder into verdicts, health notes, cause tables and plots
+    ├── plot.py                 # a committed summary into the charts for the documentation
     ├── make_inputs.sh          # replay inputs from the downloaded data and the generator
     ├── fetch_itch.sh           # downloads one ITCH file (asks first)
     ├── fetch_tardis.sh         # downloads one Coinbase day from Tardis (asks first)
     ├── linux_check.sh          # builds and runs the benchmarks inside the gcc:15 image
-    ├── requirements.txt        # matplotlib, for report.py
+    ├── requirements.txt        # matplotlib, for report.py and plot.py
     └── old/                    # the Google Benchmark results and their README
 ```
 
