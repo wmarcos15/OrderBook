@@ -191,7 +191,7 @@ TEST_F(OrderQueueTest, Unlinked_CanJoinAnotherQueue) {
 }
 
 // --------------------------
-// Reduce
+// Order
 // --------------------------
 TEST(OrderTest, Reduce_PartiallyFilled_StartAndRemainingDropTogether) {
     OrderNode node = makeNode(1);

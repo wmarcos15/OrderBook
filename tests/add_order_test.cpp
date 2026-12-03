@@ -165,8 +165,8 @@ TEST_P(AddOrderTest, RejectedAdd_NextAcceptedOrderGetsTheIDItWouldHaveHad) {
 
 TEST_P(AddOrderTest, IllegalPriceAndZeroQuantity_ReportsThePrice) {
     for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK}) {
-        expectOrderRejected(book_.addOrder(BUYER, type, Side::buy, 0, 0), RejectReason::priceBelowMinimum);
-        expectOrderRejected(book_.addOrder(BUYER, type, Side::buy, 100'001, 0), RejectReason::priceAboveMaximum);
+        expectOrderRejected(book_.addOrder(ownerOf(side_), type, side_, 0, 0), RejectReason::priceBelowMinimum);
+        expectOrderRejected(book_.addOrder(ownerOf(side_), type, side_, 100'001, 0), RejectReason::priceAboveMaximum);
     }
 }
 

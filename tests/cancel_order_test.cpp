@@ -45,7 +45,7 @@ TEST_P(CancelOrderTest, OrderAlreadyFilled_HasNoEffect) {
     rest(side_, 100, 30);
     add(OrderType::IOC, other_, 100, 50);
 
-    book_.cancelOrder(id);
+    expectOrderRejected(book_.cancelOrder(id), RejectReason::unknownOrder, id);
 
     EXPECT_EQ(book_.getOrder(id), nullptr);
     expectLevel(side_, 100, 30, 1);
@@ -72,14 +72,6 @@ TEST_P(CancelOrderTest, SecondCancelOfTheSameID_IsRejectedWithTheGivenID) {
     OrderID id = rest(side_, 100, 50);
     rest(side_, 100, 30);
     EXPECT_EQ(book_.cancelOrder(id).state, OrderState::cancelled);
-
-    expectOrderRejected(book_.cancelOrder(id), RejectReason::unknownOrder, id);
-}
-
-TEST_P(CancelOrderTest, OrderAlreadyFilled_IsRejectedWithTheGivenID) {
-    OrderID id = rest(side_, 100, 50);
-    rest(side_, 100, 30);
-    add(OrderType::IOC, other_, 100, 50);
 
     expectOrderRejected(book_.cancelOrder(id), RejectReason::unknownOrder, id);
 }

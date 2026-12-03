@@ -286,8 +286,10 @@ TEST_P(PriceWindowTest, Modify_PartiallyFilledFarOrderShrunk_StartMinusRemaining
 
     book_.modifyOrder(id, at(MARKET - FAR), 4);
 
-    EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 4u);
-    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 7u);
+    const Order* order = book_.getOrder(id);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->getRemainingQuantity(), 4u);
+    EXPECT_EQ(order->getStartQuantity(), 7u);
     expectLevel(side_, MARKET - FAR, 9, 2);
 }
 

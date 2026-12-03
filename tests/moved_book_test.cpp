@@ -132,10 +132,9 @@ TYPED_TEST(MovedBookTest, Source_LegalPriceAndZeroQuantity_ThrowsLogicError) {
     expectLogicErrorOnly([&] { this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, LEGAL_PRICE, 0); });
 }
 
-TYPED_TEST(MovedBookTest, Source_IllegalPriceOrQuantity_IsRejected) {
+TYPED_TEST(MovedBookTest, Source_IllegalPrice_IsRejected) {
     expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 0, 10), RejectReason::priceBelowMinimum);
     expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, -1, 10), RejectReason::priceBelowMinimum);
-    expectOrderRejected(this->source_.addMarketOrder(BUYER, Side::buy, 0), RejectReason::zeroQuantity);
 }
 
 TYPED_TEST(MovedBookTest, Source_MarketOrderOfZero_IsRejectedNotThrown) {

@@ -183,6 +183,18 @@ TEST_P(OrderResultTest, FOKStoppedByItsOwnOrder_CancelledSelfTrade) {
     EXPECT_TRUE(result.trades.empty());
 }
 
+TEST_P(OrderResultTest, CancelOldestFOKThatFills_FilledWithTheOwnIDs) {
+    useCancelOldest();
+    rest(other_, 100, 20);
+    OrderID own = restOwn(other_, 100, 30);
+    rest(other_, 100, 20);
+
+    OrderResult result = sendOwn(OrderType::FOK, 100, 40);
+
+    expectResult(result, OrderState::filled, CancelReason::none, 40, 0);
+    EXPECT_EQ(result.selfTradeCancelledIDs, (IDs {own}));
+}
+
 // --------------------------
 // Self trade
 // --------------------------
@@ -405,10 +417,11 @@ TEST_P(OrderResultTest, AcceptedAdds_ReportNoRejectReason) {
 
     EXPECT_EQ(add(OrderType::GTC, side_, 90, 50).rejectReason, RejectReason::none);
     EXPECT_EQ(add(OrderType::GTC, side_, 100, 50).rejectReason, RejectReason::none);
-    EXPECT_EQ(add(OrderType::IOC, side_, 100, 50).rejectReason, RejectReason::none);
+    rest(other_, 100, 20);
     EXPECT_EQ(add(OrderType::IOC, side_, 100, 50).rejectReason, RejectReason::none);
     EXPECT_EQ(add(OrderType::FOK, side_, 100, 50).rejectReason, RejectReason::none);
-    EXPECT_EQ(sendMarket(50).rejectReason, RejectReason::none);
+
+    rest(other_, 100, 20);
     EXPECT_EQ(sendMarket(50).rejectReason, RejectReason::none);
 }
 

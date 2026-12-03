@@ -162,6 +162,7 @@ TEST_P(ModifyOrderTickTest, PriceOffTick_IsRejectedAndLeavesTheOrderAlone) {
     expectOrderRejected(book_.modifyOrder(id, 103, 100), RejectReason::priceOffTick, id);
 
     EXPECT_EQ(snapshotOf(book_), before);
+    ASSERT_NE(book_.getOrder(id), nullptr);
     EXPECT_EQ(book_.getOrder(id)->getPrice(), at(100));
 }
 
@@ -255,7 +256,6 @@ TEST_P(ModifyOrderTest, PartiallyFilledThenShrunk_StartMinusRemainingIsWhatTrade
     ASSERT_NE(order, nullptr);
     EXPECT_EQ(order->getRemainingQuantity(), 100u);
     EXPECT_EQ(order->getStartQuantity(), 150u);
-    EXPECT_EQ(order->getStartQuantity() - order->getRemainingQuantity(), 50u);
     expectLevel(side_, 98, 100, 1);
 }
 
