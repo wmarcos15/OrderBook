@@ -15,6 +15,7 @@ add_executable(orderbook_tests
     fill_or_kill_test.cpp
     market_order_test.cpp
     self_trade_test.cpp
+    order_result_test.cpp
     depth_test.cpp
     price_band_test.cpp
     price_window_test.cpp

@@ -127,6 +127,7 @@ private:
         ASSERT_EQ(actual.orderID, expected.orderID);
         ASSERT_EQ(actual.state, expected.state);
         ASSERT_EQ(actual.cancelReason, expected.cancelReason);
+        ASSERT_TRUE(actual.cancelReason == CancelReason::none || actual.state == OrderState::cancelled);
         ASSERT_EQ(actual.filledQuantity, expected.filledQuantity);
         ASSERT_EQ(actual.restingQuantity, expected.restingQuantity);
         ASSERT_EQ(actual.replacedOrderID, expected.replacedOrderID);
