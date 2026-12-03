@@ -161,6 +161,11 @@ void OrderBook::announce(const Change& change) {
     ++sequence_;
 }
 
+void OrderBook::unannounce() {
+    events_.pop_back();
+    --sequence_;
+}
+
 RejectReason OrderBook::rejectionOf(Price price) const {
     if (price < config_.minPrice) return RejectReason::priceBelowMinimum;
     if (price > config_.maxPrice) return RejectReason::priceAboveMaximum;
@@ -195,7 +200,8 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
 
         result.selfTradeCancelledIDs.push_back(resting->order.getID());   // first: it can throw
         if (config_.feed)
-            announce(Cancelled {resting->order.getID(), resting->order.getRemainingQuantity(), CancelReason::selfTrade});
+            announce(Cancelled {resting->order.getID(), resting->order.getRemainingQuantity(),
+                CancelReason::selfTrade});
         removeNode(resting);
         return true;
     }
@@ -274,10 +280,7 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
             rest(incoming);
         } catch (...) {
             // The order never rested, so its message goes
-            if (config_.feed) {
-                events_.pop_back();
-                --sequence_;
-            }
+            if (config_.feed) unannounce();
             throw;
         }
     }
@@ -336,10 +339,11 @@ OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
     detail::OrderNode* node = orders_.find(orderID);
     if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
 
-    OrderResult result {.orderID = orderID, .state = OrderState::cancelled, .cancelReason = reason};
-    result.filledQuantity = node->order.getStartQuantity() - node->order.getRemainingQuantity();
+    const Order& order = node->order;
+    OrderResult result {.orderID = orderID, .filledQuantity = order.getStartQuantity() - order.getRemainingQuantity(),
+        .state = OrderState::cancelled, .cancelReason = reason};
 
-    if (config_.feed) announce(Cancelled {orderID, node->order.getRemainingQuantity(), reason});
+    if (config_.feed) announce(Cancelled {orderID, order.getRemainingQuantity(), reason});
     removeNode(node);
     return result;
 }
@@ -375,8 +379,6 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     // Unfriendly
     std::size_t restingBefore = size();
-    std::size_t eventsBefore = events_.size();
-    std::uint64_t sequenceBefore = sequence_;
     if (config_.feed) announce(Cancelled {orderID, oldQty, CancelReason::replaced});
 
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
@@ -396,18 +398,11 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
         }
     } catch (...) {
         // The order never rested, so its message goes
-        if (added) {
-            events_.pop_back();
-            --sequence_;
-        }
+        if (added) unannounce();
 
         // It can only stay if the book has not changed, and the buffer must say the same
-        if (incoming.getRemainingQuantity() < newQty || size() < restingBefore) {
-            removeNode(node);
-        } else if (config_.feed) {
-            events_.erase(events_.begin() + eventsBefore, events_.end());
-            sequence_ = sequenceBefore;
-        }
+        if (incoming.getRemainingQuantity() < newQty || size() < restingBefore) removeNode(node);
+        else if (config_.feed) unannounce();
         throw;
     }
 

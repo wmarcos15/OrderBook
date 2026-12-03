@@ -67,7 +67,7 @@ private:
 
     OrderResult addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty);
 
-    // A cancel reason already set makes it cancelled
+    // Sets the state and the quantities. A cancel reason already set makes it cancelled
     static void finish(OrderResult& result, const Order& order, bool rests);
 
     inline bool match(Order& incoming, Price limit, OrderResult& result);
@@ -93,6 +93,9 @@ private:
 
     // If it throws, nothing has changed
     void announce(const Change& change);
+
+    // Takes back the last message, for a change that did not happen
+    void unannounce();
 
     template<Side opposite>
     [[gnu::always_inline]] bool matchAgainst(Order& incoming, Price limit, OrderResult& result) {
@@ -156,7 +159,7 @@ private:
         return depth;
     }
 
-    // In the order a consumer replays them
+    // Best level first, each level in queue order
     template<Side side>
     std::vector<Added> ordersOf() const {
         std::vector<Added> orders;
@@ -166,8 +169,9 @@ private:
              cursor = levels_.after<side>(cursor)) {
 
             for (const detail::OrderNode* node = cursor.level->queue.head; node != nullptr; node = node->next) {
-                const Order& resting = node->order;
-                orders.push_back({resting.getID(), resting.getRemainingQuantity(), 0, resting.getPrice(), resting.getOwnerID(), side});
+                const Order& order = node->order;
+                orders.push_back({order.getID(), order.getRemainingQuantity(), 0, order.getPrice(),
+                    order.getOwnerID(), side});
             }
         }
         return orders;
@@ -190,10 +194,10 @@ public:
     Quantity getLevelQuantity(Side side, Price price) const;
     std::size_t getLevelCount(Side side, Price price) const;
     std::vector<LevelView> getDepth(Side side, std::size_t levels) const; // best level first
-    BookSnapshot getSnapshot() const;
+    BookSnapshot getSnapshot() const; // best level first, each level in queue order
     const BookConfig& getBookConfig() const;
     SelfTradePolicy getSelfTradePolicy(OwnerID ownerID) const;
-    std::span<const BookEvent> events() const;
+    std::span<const BookEvent> events() const; // valid until the next call that changes the book
 
     void setSelfTradePolicy(OwnerID ownerID, SelfTradePolicy policy);
     void clearEvents();
@@ -202,7 +206,6 @@ public:
     OrderResult addMarketOrder(OwnerID owner, Side side, Quantity qty);
     OrderResult cancelOrder(OrderID orderID, CancelReason reason = CancelReason::requested);
     OrderResult modifyOrder(OrderID orderID, Price newPrice, Quantity newQty);
-
 };
 
 } // namespace orderbook

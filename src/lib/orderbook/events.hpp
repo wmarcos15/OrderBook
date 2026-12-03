@@ -57,6 +57,8 @@ struct BookSnapshot {
     std::uint64_t sequence;
     std::vector<Added> bids;
     std::vector<Added> asks;
+
+    bool operator==(const BookSnapshot&) const = default;
 };
 
 } // namespace orderbook
