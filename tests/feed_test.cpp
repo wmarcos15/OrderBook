@@ -88,7 +88,7 @@ protected:
         return (side == Side::buy) ? snapshot.bids : snapshot.asks;
     }
 
-    // Between the two halves, every kind of call
+    // With playSecondHalf, every kind of call
     void playFirstHalf() {
         rest(side_, 100, 50);
         second_ = rest(side_, 100, 30);
@@ -115,7 +115,6 @@ protected:
         cancel(999);
         cancel(replaced);
     }
-
 };
 
 class FeedOffTest : public FeedTest {
@@ -382,6 +381,32 @@ TEST_P(FeedTest, ReplaceOfAPartlyTradedOrder_CancelsWhatIsLeft) {
                                    added(result.orderID, 40, 99, side_, id)}));
 }
 
+TEST_P(FeedTest, ReplaceStoppedByItsOwnOrder_AnnouncesOnlyCancelledReplaced) {
+    OrderID id = restOwn(side_, 90, 30);
+    restOwn(other_, 100, 20);
+    book_.clearEvents();
+
+    modify(id, 100, 30);
+
+    EXPECT_EQ(changes(), (Changes {Cancelled {id, 30, CancelReason::replaced}}));
+    EXPECT_EQ(book_.getOrder(id), nullptr);
+}
+
+TEST_P(FeedTest, ReplaceThatCancelsOwnOrders_AnnouncesEveryChangeInOrder) {
+    useCancelOldest();
+    OrderID id = restOwn(side_, 90, 30);
+    OrderID own = restOwn(other_, 100, 20);
+    OrderID resting = rest(other_, 100, 10);
+    book_.clearEvents();
+
+    OrderResult result = modify(id, 100, 30);
+
+    EXPECT_EQ(changes(), (Changes {Cancelled {id, 30, CancelReason::replaced},
+                                   Cancelled {own, 20, CancelReason::selfTrade},
+                                   Executed {resting, result.orderID, 10, at(100), ownerOf(other_), OWNER},
+                                   Added {result.orderID, 20, id, at(100), OWNER, side_}}));
+}
+
 // --------------------------
 // Nothing to announce
 // --------------------------
@@ -460,32 +485,6 @@ TEST_P(FeedTest, CancelNewestStoppedAtOnce_AnnouncesNothing) {
     sendOwn(OrderType::FOK, 100, 10);
 
     EXPECT_TRUE(book_.events().empty());
-}
-
-TEST_P(FeedTest, ReplaceStoppedByItsOwnOrder_AnnouncesOnlyCancelledReplaced) {
-    OrderID id = restOwn(side_, 90, 30);
-    restOwn(other_, 100, 20);
-    book_.clearEvents();
-
-    modify(id, 100, 30);
-
-    EXPECT_EQ(changes(), (Changes {Cancelled {id, 30, CancelReason::replaced}}));
-    EXPECT_EQ(book_.getOrder(id), nullptr);
-}
-
-TEST_P(FeedTest, ReplaceThatCancelsOwnOrders_AnnouncesCancelledReplacedThenSelfTradeThenExecutedThenAdded) {
-    useCancelOldest();
-    OrderID id = restOwn(side_, 90, 30);
-    OrderID own = restOwn(other_, 100, 20);
-    OrderID resting = rest(other_, 100, 10);
-    book_.clearEvents();
-
-    OrderResult result = modify(id, 100, 30);
-
-    EXPECT_EQ(changes(), (Changes {Cancelled {id, 30, CancelReason::replaced},
-                                   Cancelled {own, 20, CancelReason::selfTrade},
-                                   Executed {resting, result.orderID, 10, at(100), ownerOf(other_), OWNER},
-                                   Added {result.orderID, 20, id, at(100), OWNER, side_}}));
 }
 
 // --------------------------
@@ -669,7 +668,7 @@ TEST_P(SnapshotTest, MovedFromBook_HasEmptySides) {
 }
 
 TEST_P(SnapshotTest, MoveAssignment_CarriesTheEventsAndTheSequence) {
-    OrderID id = rest(side_, 100, 50);
+    rest(side_, 100, 50);
     rest(other_, 105, 20);
     Events before = events();
     OrderBook target(FEED_ON);
@@ -680,12 +679,12 @@ TEST_P(SnapshotTest, MoveAssignment_CarriesTheEventsAndTheSequence) {
     EXPECT_EQ(Events(target.events().begin(), target.events().end()), before);
     EXPECT_EQ(target.getSnapshot().sequence, 2u);
     OrderID next = target.addOrder(BUYER, OrderType::GTC, Side::buy, 30, 5).orderID;
-    EXPECT_NE(next, id);
+    EXPECT_EQ(next, 3u);
     EXPECT_EQ(target.events().back().sequence, 3u);
 }
 
 TEST_P(SnapshotTest, MoveConstruction_CarriesTheEventsAndTheSequence) {
-    OrderID id = rest(side_, 100, 50);
+    rest(side_, 100, 50);
     rest(other_, 105, 20);
     Events before = events();
 
@@ -694,7 +693,7 @@ TEST_P(SnapshotTest, MoveConstruction_CarriesTheEventsAndTheSequence) {
     EXPECT_EQ(Events(target.events().begin(), target.events().end()), before);
     EXPECT_EQ(target.getSnapshot().sequence, 2u);
     OrderID next = target.addOrder(BUYER, OrderType::GTC, Side::buy, 30, 5).orderID;
-    EXPECT_NE(next, id);
+    EXPECT_EQ(next, 3u);
     EXPECT_EQ(target.events().back().sequence, 3u);
 }
 

@@ -246,7 +246,7 @@ TEST_P(OrderResultTest, CancelOldestIOCRemainder_CancelledUnfilledWithTheOwnIDs)
 TEST_P(OrderResultTest, ModifyNoOpOnAnUntouchedOrder_NewOrder) {
     OrderID id = rest(side_, 100, 50);
 
-    auto result = modify(id, 100, 50);
+    OrderResult result = modify(id, 100, 50);
 
     EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(result.replacedOrderID, 0u);
@@ -256,7 +256,7 @@ TEST_P(OrderResultTest, ModifyNoOpOnAnUntouchedOrder_NewOrder) {
 TEST_P(OrderResultTest, ModifyShrinkOnAnUntouchedOrder_NewOrder) {
     OrderID id = rest(side_, 100, 50);
 
-    auto result = modify(id, 100, 30);
+    OrderResult result = modify(id, 100, 30);
 
     EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(result.replacedOrderID, 0u);
@@ -267,7 +267,7 @@ TEST_P(OrderResultTest, ModifyNoOpOnAPartlyTradedOrder_PartiallyFilled) {
     OrderID id = rest(side_, 100, 50);
     add(OrderType::IOC, other_, 100, 20);
 
-    auto result = modify(id, 100, 30);
+    OrderResult result = modify(id, 100, 30);
 
     EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(result.replacedOrderID, 0u);
@@ -278,7 +278,7 @@ TEST_P(OrderResultTest, ModifyShrinkOnAPartlyTradedOrder_PartiallyFilled) {
     OrderID id = rest(side_, 100, 50);
     add(OrderType::IOC, other_, 100, 20);
 
-    auto result = modify(id, 100, 10);
+    OrderResult result = modify(id, 100, 10);
 
     EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(result.replacedOrderID, 0u);
@@ -291,7 +291,7 @@ TEST_P(OrderResultTest, ModifyShrinkOnAPartlyTradedOrder_PartiallyFilled) {
 TEST_P(OrderResultTest, ModifyReplaceThatRests_NewIDAndNewOrder) {
     OrderID id = rest(side_, 100, 50);
 
-    auto result = modify(id, 99, 50);
+    OrderResult result = modify(id, 99, 50);
 
     EXPECT_NE(result.orderID, id);
     EXPECT_EQ(result.replacedOrderID, id);
@@ -302,7 +302,7 @@ TEST_P(OrderResultTest, ModifyReplaceThatTradesPart_PartiallyFilled) {
     OrderID id = rest(side_, 50, 30);
     rest(other_, 100, 20);
 
-    auto result = modify(id, 100, 30);
+    OrderResult result = modify(id, 100, 30);
 
     EXPECT_EQ(result.replacedOrderID, id);
     expectResult(result, OrderState::partiallyFilled, CancelReason::none, 20, 10);
@@ -313,7 +313,7 @@ TEST_P(OrderResultTest, ModifyReplaceOfAPartlyTradedOrder_CountsOnlyTheNewOrders
     add(OrderType::IOC, other_, 50, 10);
     rest(other_, 100, 5);
 
-    auto result = modify(id, 100, 30);
+    OrderResult result = modify(id, 100, 30);
 
     EXPECT_EQ(result.replacedOrderID, id);
     expectResult(result, OrderState::partiallyFilled, CancelReason::none, 5, 25);
@@ -323,7 +323,7 @@ TEST_P(OrderResultTest, ModifyReplaceThatFillsCompletely_Filled) {
     OrderID id = rest(side_, 50, 30);
     rest(other_, 100, 30);
 
-    auto result = modify(id, 100, 30);
+    OrderResult result = modify(id, 100, 30);
 
     EXPECT_EQ(result.replacedOrderID, id);
     expectResult(result, OrderState::filled, CancelReason::none, 30, 0);
@@ -333,7 +333,7 @@ TEST_P(OrderResultTest, ModifyReplaceStoppedByItsOwnOrder_CancelledSelfTrade) {
     OrderID id = restOwn(side_, 50, 30);
     restOwn(other_, 100, 20);
 
-    auto result = modify(id, 100, 30);
+    OrderResult result = modify(id, 100, 30);
 
     EXPECT_EQ(result.replacedOrderID, id);
     expectResult(result, OrderState::cancelled, CancelReason::selfTrade, 0, 0);
@@ -413,16 +413,20 @@ TEST_P(OrderResultTest, CancelOf8BillionAfter3BillionTraded_FilledIsExact) {
 // Reject reason
 // --------------------------
 TEST_P(OrderResultTest, AcceptedAdds_ReportNoRejectReason) {
-    rest(other_, 100, 20);
+    rest(other_, 100, 60);
 
     EXPECT_EQ(add(OrderType::GTC, side_, 90, 50).rejectReason, RejectReason::none);
-    EXPECT_EQ(add(OrderType::GTC, side_, 100, 50).rejectReason, RejectReason::none);
-    rest(other_, 100, 20);
-    EXPECT_EQ(add(OrderType::IOC, side_, 100, 50).rejectReason, RejectReason::none);
-    EXPECT_EQ(add(OrderType::FOK, side_, 100, 50).rejectReason, RejectReason::none);
 
-    rest(other_, 100, 20);
-    EXPECT_EQ(sendMarket(50).rejectReason, RejectReason::none);
+    OrderResult ioc = add(OrderType::IOC, side_, 100, 10);
+    EXPECT_EQ(ioc.rejectReason, RejectReason::none);
+    EXPECT_EQ(ioc.filledQuantity, 10u);
+
+    OrderResult fok = add(OrderType::FOK, side_, 100, 10);
+    EXPECT_EQ(fok.rejectReason, RejectReason::none);
+    EXPECT_EQ(fok.filledQuantity, 10u);
+
+    EXPECT_EQ(sendMarket(10).rejectReason, RejectReason::none);
+    EXPECT_EQ(add(OrderType::GTC, side_, 100, 50).rejectReason, RejectReason::none);
 }
 
 TEST_P(OrderResultTest, FilledAndSelfTradeAdds_ReportNoRejectReason) {

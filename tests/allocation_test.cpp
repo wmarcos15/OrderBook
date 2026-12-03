@@ -580,6 +580,7 @@ TEST_P(AllocationTest, ModifyThatShrinksWithTheFeed_Fails_QuantityStays) {
         [&](OrderBook& book) { book.modifyOrder(id, at(90), 3); },
         [&](const OrderBook& book) {
             EXPECT_EQ(snapshotOf(book), before);
+            ASSERT_NE(book.getOrder(id), nullptr);
             EXPECT_EQ(book.getOrder(id)->getRemainingQuantity(), 5u);
         });
 }

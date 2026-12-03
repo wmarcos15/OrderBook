@@ -19,26 +19,28 @@ private:
     Orders bids_;
     Orders asks_;
 
-    struct Found {
-        std::vector<Added>* queue;
-        std::vector<Added>::iterator it;
-    };
-
-    Found find(OrderID id) {
+    Added* find(OrderID id) {
         for (Orders* side : {&bids_, &asks_}) {
             for (auto& [price, queue] : *side) {
-                for (auto it = queue.begin(); it != queue.end(); ++it) {
-                    if (it->orderID == id) return {&queue, it};
+                for (Added& order : queue) {
+                    if (order.orderID == id) return &order;
                 }
             }
         }
         ADD_FAILURE() << "order " << id << " is not in the copy";
-        return {nullptr, {}};
+        return nullptr;
     }
 
-    void take(const Found& found, Quantity quantity) {
-        if (found.it->quantity > quantity) found.it->quantity -= quantity;
-        else found.queue->erase(found.it);
+    void take(Added& order, Quantity quantity) {
+        if (order.quantity > quantity) {
+            order.quantity -= quantity;
+            return;
+        }
+
+        // order is in the queue that erase_if shifts, so the ID is copied first
+        OrderID id = order.orderID;
+        Orders& side = (order.side == Side::buy) ? bids_ : asks_;
+        std::erase_if(side[order.price], [id](const Added& other) { return other.orderID == id; });
     }
 
     void change(const Added& added) {
@@ -50,28 +52,28 @@ private:
     }
 
     void change(const Executed& executed) {
-        Found found = find(executed.restingID);
-        if (found.queue == nullptr) return;
+        Added* order = find(executed.restingID);
+        if (order == nullptr) return;
 
-        EXPECT_EQ(executed.price, found.it->price);
-        EXPECT_LE(executed.quantity, found.it->quantity);
-        take(found, executed.quantity);
+        EXPECT_EQ(executed.price, order->price);
+        EXPECT_LE(executed.quantity, order->quantity);
+        take(*order, executed.quantity);
     }
 
     void change(const Reduced& reduced) {
-        Found found = find(reduced.orderID);
-        if (found.queue == nullptr) return;
+        Added* order = find(reduced.orderID);
+        if (order == nullptr) return;
 
-        EXPECT_LT(reduced.removedQuantity, found.it->quantity);
-        take(found, reduced.removedQuantity);
+        EXPECT_LT(reduced.removedQuantity, order->quantity);
+        take(*order, reduced.removedQuantity);
     }
 
     void change(const Cancelled& cancelled) {
-        Found found = find(cancelled.orderID);
-        if (found.queue == nullptr) return;
+        Added* order = find(cancelled.orderID);
+        if (order == nullptr) return;
 
-        EXPECT_EQ(cancelled.removedQuantity, found.it->quantity);
-        take(found, cancelled.removedQuantity);
+        EXPECT_EQ(cancelled.removedQuantity, order->quantity);
+        take(*order, cancelled.removedQuantity);
     }
 
 public:
