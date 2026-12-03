@@ -14,6 +14,7 @@
 #include "orderbook/detail/node_pool.hpp"
 #include "orderbook/orderbook.hpp"
 #include "orderbook/detail/price_levels.hpp"
+#include "feed_copy.hpp"
 #include "queue_test_utils.hpp"
 #include "test_utils.hpp"
 #include "orderbook/types.hpp"
@@ -110,6 +111,9 @@ constexpr OrderID FIRST_OF_A_PAGE = 4'096;
 constexpr BookConfig WINDOW_OF_64 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 64};
 constexpr BookConfig WINDOW_OF_256 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 256};
 
+constexpr BookConfig FEED_ON {1, 1, 100'000, SelfTradePolicy::cancelNewest, 65'536, true};
+constexpr BookConfig FEED_ON_WINDOW_OF_64 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 64, true};
+
 class AllocationTest : public SidedBookTest {
 protected:
     static constexpr OwnerID OWNER = 30;
@@ -176,6 +180,31 @@ protected:
             expectCanBeEmptied(book);
         }
         EXPECT_GT(failures, 0u);
+    }
+
+    void expectFeedAgrees(const OrderBook& book, const BookSnapshot& before) const {
+        BookCopy copy(before);
+        for (const BookEvent& event : book.events()) {
+            if (event.sequence > before.sequence) copy.apply(event);
+        }
+        EXPECT_EQ(copy.snapshot(), book.getSnapshot());
+    }
+
+    // Not cleared, so the call can be the one that grows the buffer
+    template<typename Prepare, typename Action, typename Check>
+    void failEachAllocationWithFeed(Prepare prepare, Action action, Check check, const BookConfig& config = FEED_ON) {
+        std::optional<BookSnapshot> announced;
+        failEachAllocation(
+            [&](OrderBook& book) {
+                prepare(book);
+                announced = book.getSnapshot();
+            },
+            action,
+            [&](const OrderBook& book) {
+                check(book);
+                expectFeedAgrees(book, *announced);
+            },
+            config);
     }
 };
 
@@ -390,6 +419,253 @@ TEST_P(AllocationTest, ModifyThatCancelsOwnOrders_Fails_OriginalStaysOnlyIfNothi
     std::size_t kept {0};
     std::size_t gone {0};
     failEachAllocation(
+        [&](OrderBook& book) {
+            book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
+            id = send(book, OrderType::GTC, 90, 60).orderID;
+            for (Price price : {100, 101, 102, 103, 104})
+                book.addOrder(OWNER, OrderType::GTC, other_, at(price), 10);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(104), 60); },
+        [&](const OrderBook& book) {
+            bool untouched = levelsOf(book, other_).size() == 5;
+            EXPECT_EQ(book.getOrder(id) != nullptr, untouched);
+            ++(untouched ? kept : gone);
+        });
+
+    EXPECT_GT(kept, 0u);
+    EXPECT_GT(gone, 0u);
+}
+
+// --------------------------
+// Allocations that fail with the feed on
+// --------------------------
+// The first message of the book makes its buffer allocate
+TEST_P(AllocationTest, FirstOrderWithTheFeed_Fails_BookStaysEmptyAndAnnouncesNothing) {
+    failEachAllocationWithFeed(
+        [](OrderBook&) {},
+        [&](OrderBook& book) { send(book, OrderType::GTC, 100, 10); },
+        [](const OrderBook& book) {
+            expectEmptyBook(book);
+            EXPECT_TRUE(book.events().empty());
+        });
+}
+
+TEST_P(AllocationTest, AddOrderThatRestsWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 100, 10); },
+        [&](const OrderBook& book) { EXPECT_EQ(snapshotOf(book), before); });
+}
+
+TEST_P(AllocationTest, AddOrderThatRestsFarWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    constexpr OrderID FAR = 3;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            send(book, OrderType::GTC, 80, 5);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 20, 10); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_EQ(book.getOrder(FAR), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, OrderThatMovesTheWindowWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    constexpr OrderID MOVING = 4;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 50'000, 5);
+            send(book, OrderType::GTC, 49'990, 5);
+            send(book, OrderType::GTC, 49'980, 5);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 50'028, 10); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_EQ(book.getOrder(MOVING), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, AddOrderThatTradesAndRestsWithTheFeed_Fails_FeedAgreesWithTheBook) {
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            for (Price price : {100, 101, 102, 103, 104})
+                restOther(book, price, 10);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 104, 100); },
+        [](const OrderBook&) {});
+}
+
+TEST_P(AllocationTest, SweepWithTheFeed_Fails_FeedAgreesWithTheBook) {
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            for (Price price : {100, 101, 102, 103, 104})
+                restOther(book, price, 10);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 104, 45); },
+        [](const OrderBook&) {});
+}
+
+TEST_P(AllocationTest, FirstTradeWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            restOther(book, 100, 10);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 100, 10); },
+        [&](const OrderBook& book) { EXPECT_EQ(snapshotOf(book), before); });
+}
+
+TEST_P(AllocationTest, FirstSelfTradeCancelledWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
+            book.addOrder(OWNER, OrderType::GTC, other_, at(100), 10);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 100, 10); },
+        [&](const OrderBook& book) { EXPECT_EQ(snapshotOf(book), before); });
+}
+
+TEST_P(AllocationTest, SelfTradesCancelledBeforeATradeWithTheFeed_Fails_FeedAgreesWithTheBook) {
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
+            for (Price price : {100, 101, 102})
+                book.addOrder(OWNER, OrderType::GTC, other_, at(price), 10);
+            restOther(book, 103, 10);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 103, 10); },
+        [](const OrderBook&) {});
+}
+
+TEST_P(AllocationTest, CancelWithTheFeed_Fails_OrderStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 5).orderID;
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.cancelOrder(id); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+        });
+}
+
+TEST_P(AllocationTest, ModifyThatShrinksWithTheFeed_Fails_QuantityStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 5).orderID;
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(90), 3); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_EQ(book.getOrder(id)->getRemainingQuantity(), 5u);
+        });
+}
+
+TEST_P(AllocationTest, ModifyThatMovesAnOrderWithTheFeed_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 5).orderID;
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(95), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+        });
+}
+
+TEST_P(AllocationTest, ModifyThatMovesAnOrderFarWithTheFeed_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    constexpr OrderID REPLACEMENT = 3;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            id = send(book, OrderType::GTC, 80, 5).orderID;
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(20), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+            EXPECT_EQ(book.getOrder(REPLACEMENT), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, ModifyThatMovesTheWindowWithTheFeed_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    constexpr OrderID REPLACEMENT = 4;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 50'000, 5).orderID;
+            send(book, OrderType::GTC, 49'990, 5);
+            send(book, OrderType::GTC, 49'980, 5);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(50'028), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+            EXPECT_EQ(book.getOrder(REPLACEMENT), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, ModifyThatCrossesWithTheFeed_Fails_OriginalStaysOnlyIfNothingWasTraded) {
+    OrderID id {0};
+    std::size_t kept {0};
+    std::size_t gone {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 60).orderID;
+            for (Price price : {100, 101, 102, 103, 104})
+                restOther(book, price, 10);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(104), 60); },
+        [&](const OrderBook& book) {
+            bool untouched = levelsOf(book, other_).size() == 5;
+            EXPECT_EQ(book.getOrder(id) != nullptr, untouched);
+            ++(untouched ? kept : gone);
+        });
+
+    EXPECT_GT(kept, 0u);
+    EXPECT_GT(gone, 0u);
+}
+
+TEST_P(AllocationTest, ModifyThatCancelsOwnOrdersWithTheFeed_Fails_OriginalStaysOnlyIfNothingWasCancelled) {
+    OrderID id {0};
+    std::size_t kept {0};
+    std::size_t gone {0};
+    failEachAllocationWithFeed(
         [&](OrderBook& book) {
             book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
             id = send(book, OrderType::GTC, 90, 60).orderID;

@@ -4,11 +4,14 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
+#include "feed_copy.hpp"
 #include "reference_book.hpp"
 #include "test_utils.hpp"
 
@@ -24,6 +27,7 @@ struct RunCounts {
     std::size_t cancelledNewest {0};
     std::size_t cancelledOldest {0};
     std::size_t rejected {0};
+    std::size_t announced {0};
     std::size_t mostOrders {0};
     // The middle of the prices, in ticks, as far as it went down and up, and the total it travelled
     Price lowestMiddle {0};
@@ -58,6 +62,8 @@ private:
     RunCounts counts_;
     Price middle_;
     Price trend_ {1};
+    std::optional<BookCopy> copy_;
+    std::size_t applied_ {0};
 
     template<typename Number>
     Number pick(Number from, Number to) {
@@ -237,7 +243,25 @@ private:
         else moveBook();
     }
 
+    void followFeed() {
+        if (!copy_) return;
+
+        std::span<const BookEvent> events = book_.events();
+        for (; applied_ < events.size(); ++applied_) {
+            copy_->apply(events[applied_]);
+            ++counts_.announced;
+        }
+    }
+
+    // Some messages wait in the buffer, so that a move has them to carry
+    void clearFeed() {
+        book_.clearEvents();
+        applied_ = 0;
+    }
+
     void checkState() {
+        if (copy_) ASSERT_EQ(copy_->snapshot(), book_.getSnapshot());
+
         ASSERT_EQ(book_.size(), reference_.orders().size());
         ASSERT_EQ(book_.empty(), reference_.orders().empty());
 
@@ -286,6 +310,7 @@ public:
     {
         counts_.lowestMiddle = middle_;
         counts_.highestMiddle = middle_;
+        if (config_.book.feed) copy_.emplace(book_.getSnapshot());
     }
 
     void run() {
@@ -294,9 +319,13 @@ public:
         for (std::size_t i {0}; i < STEPS; ++i) {
             SCOPED_TRACE(i);
             step();
+            followFeed();
             // The reference goes through all its orders, so a large one is checked less often
             if (!config_.large || i % 50 == 0) checkState();
-            if (i % (config_.large ? 1'000 : 100) == 0) checkEveryOrder();
+            if (i % (config_.large ? 1'000 : 100) == 0) {
+                checkEveryOrder();
+                clearFeed();
+            }
             if (::testing::Test::HasFatalFailure()) return;
         }
     }
@@ -454,4 +483,47 @@ TEST(RandomTest, QuantitiesAbove2Pow32_MatchTheReference) {
     EXPECT_GT(run.counts().trades, 1'000u);
     EXPECT_GT(run.counts().killedOrders, 50u);
     EXPECT_GT(run.counts().movedOrders, 100u);
+}
+
+// --------------------------
+// Feed on
+// --------------------------
+TEST(RandomTest, FeedOnWithAClusterAndFarOutliers_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 100'000, SelfTradePolicy::cancelNewest, 65'536, true}, 15, 400, 0, 2468});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GT(run.counts().trades, 1'000u);
+    EXPECT_GT(run.counts().movedOrders, 100u);
+}
+
+TEST(RandomTest, FeedOnWithFewOwnersThatSelfTrade_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 100'000, SelfTradePolicy::cancelNewest, 65'536, true}, 15, 400, OWNERS, 1357});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GT(run.counts().cancelledNewest, 200u);
+    EXPECT_GT(run.counts().cancelledOldest, 200u);
+}
+
+TEST(RandomTest, FeedOnWithAWindowOf64AndADrift_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 10'000'000, SelfTradePolicy::cancelNewest, 64, true}, 15, 400, 0, 8642, false, 100});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GE(run.counts().travelled, 1'000 * 64);
+    EXPECT_GT(run.counts().movedOrders, 100u);
+}
+
+TEST(RandomTest, FeedOnWithAWindowOf64AndSelfTrades_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 10'000'000, SelfTradePolicy::cancelNewest, 64, true}, 15, 400, OWNERS, 9753, false, 100});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GT(run.counts().cancelledNewest, 200u);
+    EXPECT_GT(run.counts().cancelledOldest, 200u);
 }
