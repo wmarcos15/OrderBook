@@ -173,6 +173,13 @@ TYPED_TEST(MovedBookTest, Source_ModifyOrder_IsRejectedAsUnknown) {
     this->expectTargetHoldsEverything();
 }
 
+TYPED_TEST(MovedBookTest, Source_ModifyOrderOfAnUnknownIDAtALegalPrice_IsRejectedNotThrown) {
+    for (OrderID id : {0, 999})
+        expectOrderRejected(this->source_.modifyOrder(id, LEGAL_PRICE, 10), RejectReason::unknownOrder, id);
+
+    expectEmptyBook(this->source_);
+}
+
 // --------------------------
 // The book moved to
 // --------------------------
@@ -324,6 +331,13 @@ TYPED_TEST(MovedTickBookTest, Source_LegalPrice_StillThrowsLogicError) {
         for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
             for (Price price : {10, LEGAL_PRICE, 200})
                 expectLogicErrorOnly([&] { this->source_.addOrder(ownerOf(side), type, side, price, 10); });
+
+    expectEmptyBook(this->source_);
+}
+
+TYPED_TEST(MovedTickBookTest, Source_ModifyOrder_IsRejectedAsUnknownAtAnyPrice) {
+    for (Price price : {0, 11, 100, 1'000})
+        expectOrderRejected(this->source_.modifyOrder(1, price, 10), RejectReason::unknownOrder, 1);
 
     expectEmptyBook(this->source_);
 }

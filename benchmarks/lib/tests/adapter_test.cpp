@@ -119,6 +119,54 @@ TEST(Adapter, Modify_UnknownID_ReturnsFalse) {
     EXPECT_FALSE(adapter.modify(77, 10, 1, out));
 }
 
+#if BENCH_API >= 4
+TEST(Adapter, Modify_PriceOutsideTheBand_Throws) {
+    bench::Book adapter(makeConfig(100, 200));
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 201, 5, out), std::invalid_argument);
+    EXPECT_THROW(adapter.modify(id, 99, 5, out), std::invalid_argument);
+}
+
+TEST(Adapter, Modify_PriceOffTheTick_Throws) {
+    bench::Book adapter({5, 100, 200, 4'096});
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 151, 5, out), std::invalid_argument);
+}
+
+TEST(Adapter, Modify_ZeroQuantity_Throws) {
+    bench::Book adapter(makeConfig(100, 200));
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 150, 0, out), std::invalid_argument);
+}
+
+TEST(Adapter, Modify_Rejected_LeavesTheOrderAndUsesNoID) {
+    bench::Book adapter(makeConfig(100, 200));
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 201, 5, out), std::invalid_argument);
+    EXPECT_THROW(adapter.modify(id, 150, 0, out), std::invalid_argument);
+
+    EXPECT_EQ(adapter.size(), 1u);
+    EXPECT_EQ(adapter.levelQty(false, 150), 5u);
+    EXPECT_EQ(adapter.add(1, false, false, 150, 1).id, id + 1);
+}
+
+TEST(Adapter, Modify_UnknownIDWithABadPriceOrQuantity_ReturnsFalse) {
+    bench::Book adapter(makeConfig(100, 200));
+    bench::AddResult out;
+
+    EXPECT_FALSE(adapter.modify(77, 201, 5, out));
+    EXPECT_FALSE(adapter.modify(77, 150, 0, out));
+}
+#endif
+
 TEST(Adapter, Add_PriceOutsideTheBand_Throws) {
     bench::Book adapter(makeConfig(100, 200));
 

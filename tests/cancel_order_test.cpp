@@ -51,6 +51,75 @@ TEST_P(CancelOrderTest, OrderAlreadyFilled_HasNoEffect) {
     expectLevel(side_, 100, 30, 1);
 }
 
+TEST_P(CancelOrderTest, UnknownID_IsRejectedWithTheGivenID) {
+    rest(side_, 100, 200);
+
+    for (OrderID id : {2, 999})
+        expectOrderRejected(book_.cancelOrder(id), RejectReason::unknownOrder, id);
+}
+
+TEST_P(CancelOrderTest, IDZero_IsRejectedAsUnknown) {
+    rest(side_, 100, 200);
+
+    expectOrderRejected(book_.cancelOrder(0), RejectReason::unknownOrder, 0);
+}
+
+TEST_P(CancelOrderTest, EmptyBook_IsRejectedWithTheGivenID) {
+    expectOrderRejected(book_.cancelOrder(1), RejectReason::unknownOrder, 1);
+}
+
+TEST_P(CancelOrderTest, SecondCancelOfTheSameID_IsRejectedWithTheGivenID) {
+    OrderID id = rest(side_, 100, 50);
+    rest(side_, 100, 30);
+    EXPECT_EQ(book_.cancelOrder(id).state, OrderState::cancelled);
+
+    expectOrderRejected(book_.cancelOrder(id), RejectReason::unknownOrder, id);
+}
+
+TEST_P(CancelOrderTest, OrderAlreadyFilled_IsRejectedWithTheGivenID) {
+    OrderID id = rest(side_, 100, 50);
+    rest(side_, 100, 30);
+    add(OrderType::IOC, other_, 100, 50);
+
+    expectOrderRejected(book_.cancelOrder(id), RejectReason::unknownOrder, id);
+}
+
+TEST_P(CancelOrderTest, RejectedWithAReason_ReportsUnknownNotTheReason) {
+    for (CancelReason reason : {CancelReason::requested, CancelReason::expired})
+        expectOrderRejected(book_.cancelOrder(999, reason), RejectReason::unknownOrder, 999);
+}
+
+TEST_P(CancelOrderTest, Rejected_LeavesAPartlyFilledOrderUntouched) {
+    OrderID id = rest(side_, 100, 100);
+    OrderID behind = rest(side_, 100, 50);
+    add(OrderType::IOC, other_, 100, 30);
+    Snapshot before = snapshotOf(book_);
+
+    expectOrderRejected(book_.cancelOrder(behind + 1), RejectReason::unknownOrder, behind + 1);
+
+    EXPECT_EQ(snapshotOf(book_), before);
+    ASSERT_NE(book_.getOrder(id), nullptr);
+    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 100u);
+    EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 70u);
+    expectBest(side_, id);
+}
+
+TEST_P(CancelOrderTest, Cancel_ConsumesNoID) {
+    OrderID id = rest(side_, 100, 50);
+
+    EXPECT_EQ(book_.cancelOrder(id).state, OrderState::cancelled);
+
+    EXPECT_EQ(rest(side_, 100, 50), id + 1);
+}
+
+TEST_P(CancelOrderTest, Rejected_ConsumesNoID) {
+    OrderID id = rest(side_, 100, 50);
+
+    expectOrderRejected(book_.cancelOrder(999), RejectReason::unknownOrder, 999);
+
+    EXPECT_EQ(rest(side_, 100, 50), id + 1);
+}
+
 // --------------------------
 // One level
 // --------------------------

@@ -31,6 +31,12 @@ TEST_P(ModifyOrderTest, UnknownIDWithIllegalPriceAndQuantity_IsRejectedAsUnknown
     expectOrderRejected(modify(42, 98, 0), RejectReason::unknownOrder, 42);
 }
 
+TEST_P(ModifyOrderTest, IDZero_IsRejectedAsUnknown) {
+    rest(side_, 98, 250);
+
+    expectOrderRejected(modify(0, 98, 100), RejectReason::unknownOrder, 0);
+}
+
 TEST_P(ModifyOrderTest, SamePriceAndQuantity_NothingChanges) {
     OrderID id = rest(side_, 98, 250);
     rest(side_, 98, 75);
@@ -76,6 +82,39 @@ TEST_P(ModifyOrderTest, IllegalPrice_IsRejectedAndLeavesTheOrderAlone) {
     EXPECT_EQ(snapshotOf(book_), before);
 }
 
+TEST_P(ModifyOrderTest, IllegalPriceAndQuantityOfZero_ReportsThePrice) {
+    OrderID id = rest(side_, 98, 100);
+    Snapshot before = snapshotOf(book_);
+
+    expectOrderRejected(book_.modifyOrder(id, 0, 0), RejectReason::priceBelowMinimum, id);
+    expectOrderRejected(book_.modifyOrder(id, -1, 0), RejectReason::priceBelowMinimum, id);
+    expectOrderRejected(book_.modifyOrder(id, 100'001, 0), RejectReason::priceAboveMaximum, id);
+
+    EXPECT_EQ(snapshotOf(book_), before);
+}
+
+TEST_P(ModifyOrderTest, RejectedOnAPartlyFilledOrder_ReportsNoQuantitiesAndLeavesItUntouched) {
+    OrderID id = rest(side_, 98, 100);
+    OrderID behind = rest(side_, 98, 30);
+    add(OrderType::IOC, other_, 98, 40);
+    Snapshot before = snapshotOf(book_);
+
+    expectOrderRejected(modify(id, 98, 0), RejectReason::zeroQuantity, id);
+    expectOrderRejected(book_.modifyOrder(id, 0, 50), RejectReason::priceBelowMinimum, id);
+    expectOrderRejected(book_.modifyOrder(id, 0, 0), RejectReason::priceBelowMinimum, id);
+
+    EXPECT_EQ(snapshotOf(book_), before);
+    ASSERT_NE(book_.getOrder(id), nullptr);
+    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 100u);
+    EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 60u);
+    expectLevel(side_, 98, 90, 2);
+    expectBest(side_, id);
+
+    add(OrderType::IOC, other_, 98, 60);
+    EXPECT_EQ(book_.getOrder(id), nullptr);
+    expectBest(side_, behind);
+}
+
 TEST_P(ModifyOrderTest, Rejected_ConsumesNoID) {
     OrderID id = rest(side_, 98, 100);
 
@@ -83,6 +122,47 @@ TEST_P(ModifyOrderTest, Rejected_ConsumesNoID) {
     expectOrderRejected(modify(id, 0, 100), rejectionFor(book_, at(0)), id);
 
     EXPECT_EQ(rest(side_, 98, 100), id + 1);
+}
+
+// --------------------------
+// Rejected on a book with a tick
+// --------------------------
+class ModifyOrderTickTest : public SidedBookTest {
+protected:
+    ModifyOrderTickTest() : SidedBookTest(BookConfig {5, 10, 200}) {}
+};
+
+INSTANTIATE_FOR_BOTH_SIDES(ModifyOrderTickTest);
+
+TEST_P(ModifyOrderTickTest, PriceBelowMinimumAndQuantityOfZero_ReportsThePrice) {
+    OrderID id = rest(side_, 100, 100);
+
+    expectOrderRejected(book_.modifyOrder(id, 5, 0), RejectReason::priceBelowMinimum, id);
+    expectOrderRejected(book_.modifyOrder(id, 0, 0), RejectReason::priceBelowMinimum, id);
+}
+
+TEST_P(ModifyOrderTickTest, PriceAboveMaximumAndQuantityOfZero_ReportsThePrice) {
+    OrderID id = rest(side_, 100, 100);
+
+    expectOrderRejected(book_.modifyOrder(id, 205, 0), RejectReason::priceAboveMaximum, id);
+    expectOrderRejected(book_.modifyOrder(id, 1'000, 0), RejectReason::priceAboveMaximum, id);
+}
+
+TEST_P(ModifyOrderTickTest, PriceOffTickAndQuantityOfZero_ReportsThePrice) {
+    OrderID id = rest(side_, 100, 100);
+
+    expectOrderRejected(book_.modifyOrder(id, 103, 0), RejectReason::priceOffTick, id);
+    expectOrderRejected(book_.modifyOrder(id, 11, 0), RejectReason::priceOffTick, id);
+}
+
+TEST_P(ModifyOrderTickTest, PriceOffTick_IsRejectedAndLeavesTheOrderAlone) {
+    OrderID id = rest(side_, 100, 100);
+    Snapshot before = snapshotOf(book_);
+
+    expectOrderRejected(book_.modifyOrder(id, 103, 100), RejectReason::priceOffTick, id);
+
+    EXPECT_EQ(snapshotOf(book_), before);
+    EXPECT_EQ(book_.getOrder(id)->getPrice(), at(100));
 }
 
 // --------------------------
