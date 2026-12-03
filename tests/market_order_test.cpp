@@ -142,6 +142,16 @@ TEST_P(MarketOrderTest, QuantityOfZeroWithOrdersToTake_IsRejectedAndLeavesNoTrac
     EXPECT_EQ(rest(other_, 100, 50), resting + 1);
 }
 
+TEST_P(MarketOrderTest, QuantityOfZero_NextAcceptedMarketOrderGetsTheIDItWouldHaveHad) {
+    rest(other_, 100, 50);
+    OrderID first = market(10).orderID;
+
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
+
+    EXPECT_EQ(market(10).orderID, first + 1);
+}
+
 // --------------------------
 // Quantities above 2^32
 // --------------------------

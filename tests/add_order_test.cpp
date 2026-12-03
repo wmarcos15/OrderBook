@@ -152,6 +152,115 @@ TEST_P(AddOrderTest, IllegalPrice_IsRejectedAndLeavesNoTrace) {
     EXPECT_EQ(rest(side_, 99, 10), 3u);
 }
 
+TEST_P(AddOrderTest, RejectedAdd_NextAcceptedOrderGetsTheIDItWouldHaveHad) {
+    for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK}) {
+        OrderID expected = rest(side_, 99, 1) + 1;
+
+        expectOrderRejected(add(type, side_, 0, 10), rejectionFor(book_, at(0)));
+        expectOrderRejected(add(type, side_, 100, 0), RejectReason::zeroQuantity);
+
+        EXPECT_EQ(add(type, side_, 100, 10).orderID, expected);
+    }
+}
+
+TEST_P(AddOrderTest, IllegalPriceAndZeroQuantity_ReportsThePrice) {
+    for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK}) {
+        expectOrderRejected(book_.addOrder(BUYER, type, Side::buy, 0, 0), RejectReason::priceBelowMinimum);
+        expectOrderRejected(book_.addOrder(BUYER, type, Side::buy, 100'001, 0), RejectReason::priceAboveMaximum);
+    }
+}
+
+// --------------------------
+// Rejected with a tick above one
+// --------------------------
+constexpr Price LOWEST_PRICE = std::numeric_limits<Price>::min();
+constexpr Price HIGHEST_PRICE = std::numeric_limits<Price>::max();
+
+class AddOrderTickTest : public SidedBookTest {
+protected:
+    OrderID sideBest_ {0};
+    OrderID otherBest_ {0};
+    OrderID nextID_ {0};
+
+    AddOrderTickTest() : SidedBookTest(BookConfig {5, 10, 100}) {}
+
+    OrderResult send(OrderType type, Price price, Quantity quantity) {
+        return book_.addOrder(ownerOf(side_), type, side_, price, quantity);
+    }
+
+    void restSome() {
+        sideBest_ = rest(side_, 50, 10);
+        rest(side_, 50, 5);
+        rest(side_, 30, 7);
+        otherBest_ = rest(other_, 60, 10);
+        nextID_ = otherBest_ + 1;
+    }
+
+    // The prices are written as the book sees them, not mirrored
+    void expectEveryTypeRejected(const Prices& prices, Quantity quantity, RejectReason reason) {
+        Snapshot before = snapshotOf(book_);
+
+        for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
+            for (Price price : prices)
+                expectOrderRejected(send(type, price, quantity), reason);
+
+        EXPECT_EQ(snapshotOf(book_), before);
+        expectBest(side_, sideBest_);
+        expectBest(other_, otherBest_);
+        expectLevel(side_, 50, 15, 2);
+        expectLevel(side_, 30, 7, 1);
+        expectLevel(other_, 60, 10, 1);
+        EXPECT_EQ(rest(side_, 45, 1), nextID_++);
+    }
+};
+
+INSTANTIATE_FOR_BOTH_SIDES(AddOrderTickTest);
+
+TEST_P(AddOrderTickTest, PriceBelowMinimum_IsRejectedAndLeavesNoTrace) {
+    restSome();
+
+    expectEveryTypeRejected({5, 0, -5, LOWEST_PRICE}, 10, RejectReason::priceBelowMinimum);
+}
+
+TEST_P(AddOrderTickTest, PriceAboveMaximum_IsRejectedAndLeavesNoTrace) {
+    restSome();
+
+    expectEveryTypeRejected({105, 1'000, HIGHEST_PRICE}, 10, RejectReason::priceAboveMaximum);
+}
+
+TEST_P(AddOrderTickTest, PriceOffTick_IsRejectedAndLeavesNoTrace) {
+    restSome();
+
+    expectEveryTypeRejected({11, 14, 51, 99}, 10, RejectReason::priceOffTick);
+}
+
+TEST_P(AddOrderTickTest, QuantityOfZero_IsRejectedAndLeavesNoTrace) {
+    restSome();
+
+    expectEveryTypeRejected({10, 50, 60, 100}, 0, RejectReason::zeroQuantity);
+}
+
+TEST_P(AddOrderTickTest, IllegalPriceAndZeroQuantity_ReportsThePriceReason) {
+    restSome();
+
+    expectEveryTypeRejected({5, -5}, 0, RejectReason::priceBelowMinimum);
+    expectEveryTypeRejected({105, HIGHEST_PRICE}, 0, RejectReason::priceAboveMaximum);
+    expectEveryTypeRejected({11, 99}, 0, RejectReason::priceOffTick);
+}
+
+TEST_P(AddOrderTickTest, RejectedAdds_NextAcceptedOrderGetsTheIDItWouldHaveHad) {
+    for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK}) {
+        OrderID expected = rest(side_, 10, 1) + 1;
+
+        expectOrderRejected(send(type, 11, 10), RejectReason::priceOffTick);
+        expectOrderRejected(send(type, 105, 10), RejectReason::priceAboveMaximum);
+        expectOrderRejected(send(type, 5, 10), RejectReason::priceBelowMinimum);
+        expectOrderRejected(send(type, 15, 0), RejectReason::zeroQuantity);
+
+        EXPECT_EQ(send(type, 15, 10).orderID, expected);
+    }
+}
+
 // --------------------------
 // Many orders
 // --------------------------

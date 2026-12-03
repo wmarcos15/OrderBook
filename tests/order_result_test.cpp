@@ -332,3 +332,46 @@ TEST_P(OrderResultTest, ModifyReplaceStoppedByItsOwnOrder_CancelledSelfTrade) {
     EXPECT_EQ(result->replacedOrderID, id);
     expectResult(*result, OrderState::cancelled, CancelReason::selfTrade, 0, 0);
 }
+
+// --------------------------
+// Reject reason
+// --------------------------
+TEST_P(OrderResultTest, AcceptedAdds_ReportNoRejectReason) {
+    rest(other_, 100, 20);
+
+    EXPECT_EQ(add(OrderType::GTC, side_, 90, 50).rejectReason, RejectReason::none);
+    EXPECT_EQ(add(OrderType::GTC, side_, 100, 50).rejectReason, RejectReason::none);
+    EXPECT_EQ(add(OrderType::IOC, side_, 100, 50).rejectReason, RejectReason::none);
+    EXPECT_EQ(add(OrderType::IOC, side_, 100, 50).rejectReason, RejectReason::none);
+    EXPECT_EQ(add(OrderType::FOK, side_, 100, 50).rejectReason, RejectReason::none);
+    EXPECT_EQ(sendMarket(50).rejectReason, RejectReason::none);
+    EXPECT_EQ(sendMarket(50).rejectReason, RejectReason::none);
+}
+
+TEST_P(OrderResultTest, FilledAndSelfTradeAdds_ReportNoRejectReason) {
+    rest(other_, 100, 20);
+    EXPECT_EQ(add(OrderType::FOK, side_, 100, 20).rejectReason, RejectReason::none);
+
+    restOwn(other_, 100, 20);
+    EXPECT_EQ(sendOwn(OrderType::GTC, 100, 50).rejectReason, RejectReason::none);
+}
+
+TEST_P(OrderResultTest, ModifyResults_ReportNoRejectReason) {
+    OrderID id = rest(side_, 100, 50);
+
+    EXPECT_EQ(modify(id, 100, 30)->rejectReason, RejectReason::none);
+    EXPECT_EQ(modify(id, 99, 30)->rejectReason, RejectReason::none);
+}
+
+TEST_P(OrderResultTest, RejectedAdd_ReportsRejectedWithItsReason) {
+    OrderResult badPrice = book_.addOrder(ownerOf(side_), OrderType::GTC, side_, 0, 50);
+    OrderResult noQuantity = add(OrderType::GTC, side_, 100, 0);
+    OrderResult noMarketQuantity = sendMarket(0);
+
+    EXPECT_EQ(badPrice.state, OrderState::rejected);
+    EXPECT_EQ(badPrice.rejectReason, RejectReason::priceBelowMinimum);
+    EXPECT_EQ(noQuantity.state, OrderState::rejected);
+    EXPECT_EQ(noQuantity.rejectReason, RejectReason::zeroQuantity);
+    EXPECT_EQ(noMarketQuantity.state, OrderState::rejected);
+    EXPECT_EQ(noMarketQuantity.rejectReason, RejectReason::zeroQuantity);
+}

@@ -119,6 +119,29 @@ TEST(Adapter, Add_PriceOutsideTheBand_Throws) {
     EXPECT_THROW(adapter.add(1, false, false, 99, 1), std::invalid_argument);
 }
 
+TEST(Adapter, Add_PriceOffTheTick_Throws) {
+    bench::Book adapter({5, 100, 200, 4'096});
+
+    EXPECT_THROW(adapter.add(1, false, false, 101, 1), std::invalid_argument);
+    EXPECT_THROW(adapter.add(1, true, true, 199, 1), std::invalid_argument);
+}
+
+TEST(Adapter, Add_ZeroQuantity_Throws) {
+    bench::Book adapter(makeConfig(100, 200));
+
+    EXPECT_THROW(adapter.add(1, false, false, 150, 0), std::invalid_argument);
+}
+
+TEST(Adapter, Add_RejectedOrder_UsesNoIDAndLeavesTheBookEmpty) {
+    bench::Book adapter(makeConfig(100, 200));
+
+    EXPECT_THROW(adapter.add(1, false, false, 201, 1), std::invalid_argument);
+    EXPECT_THROW(adapter.add(1, false, false, 150, 0), std::invalid_argument);
+
+    EXPECT_EQ(adapter.size(), 0u);
+    EXPECT_EQ(adapter.add(1, false, false, 150, 1).id, 1u);
+}
+
 TEST(Adapter, Constructor_JobThatDoesNotFit_ThrowsBeforeBuilding) {
     EXPECT_THROW(bench::Book(makeConfig(1, 1'000, bench::MAX_WINDOW * 2)), std::invalid_argument);
     EXPECT_THROW(bench::Book(makeConfig(0, 1'000)), std::invalid_argument);
