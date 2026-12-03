@@ -340,8 +340,9 @@ OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
     if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
 
     const Order& order = node->order;
-    OrderResult result {.orderID = orderID, .filledQuantity = order.getStartQuantity() - order.getRemainingQuantity(),
-        .state = OrderState::cancelled, .cancelReason = reason};
+    Quantity filled = order.getStartQuantity() - order.getRemainingQuantity();
+    OrderResult result {.orderID = orderID, .filledQuantity = filled, .state = OrderState::cancelled,
+        .cancelReason = reason};
 
     if (config_.feed) announce(Cancelled {orderID, order.getRemainingQuantity(), reason});
     removeNode(node);
@@ -390,7 +391,8 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
     try {
         if (match(incoming, newPrice, result) && !incoming.isFilled()) {
             if (config_.feed) {
-                announce(Added {incoming.getID(), incoming.getRemainingQuantity(), orderID, newPrice, owner, side});
+                announce(Added {incoming.getID(), incoming.getRemainingQuantity(), orderID, newPrice,
+                    owner, side});
                 added = true;
             }
             rest(incoming);
@@ -400,7 +402,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
         // The order never rested, so its message goes
         if (added) unannounce();
 
-        // It can only stay if the book has not changed, and the buffer must say the same
+        // It can only stay if the book has not changed, and then its Cancelled is the only message left
         if (incoming.getRemainingQuantity() < newQty || size() < restingBefore) removeNode(node);
         else if (config_.feed) unannounce();
         throw;

@@ -29,7 +29,7 @@ sha256() {
     fi
 }
 
-# 1 for v1 (no namespace), 4 when the engine rejects bad adds, 3 when the book has a price window, 2 otherwise
+# 1 for v1 (no namespace), 4 when the engine rejects bad orders, 3 when the book has a price window, 2 otherwise
 detectApi() {
     local lib="$1"
     if [[ -d "${lib}/orderbook" ]]; then lib="${lib}/orderbook"; fi

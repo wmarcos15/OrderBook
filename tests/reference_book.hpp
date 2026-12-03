@@ -123,8 +123,8 @@ public:
         auto it = locate(id);
         if (it == orders_.end()) return unknownOrder(id);
 
-        OrderResult result {.orderID = id, .state = OrderState::cancelled, .cancelReason = reason};
-        result.filledQuantity = it->traded;
+        OrderResult result {.orderID = id, .filledQuantity = it->traded, .state = OrderState::cancelled,
+            .cancelReason = reason};
         orders_.erase(it);
         return result;
     }

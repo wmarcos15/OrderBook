@@ -159,7 +159,7 @@ private:
         return depth;
     }
 
-    // Best level first, each level in queue order
+    // Walks every resting order, so it costs more as the book grows, unlike depthOf
     template<Side side>
     std::vector<Added> ordersOf() const {
         std::vector<Added> orders;
