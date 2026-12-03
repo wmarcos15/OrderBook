@@ -91,6 +91,9 @@ private:
     std::vector<BookEvent> events_;
     std::uint64_t sequence_ {0};
 
+    // If it throws, nothing has changed
+    void announce(const Change& change);
+
     template<Side opposite>
     [[gnu::always_inline]] bool matchAgainst(Order& incoming, Price limit, OrderResult& result) {
         // Most orders cross nothing, and this answers that without building a cursor

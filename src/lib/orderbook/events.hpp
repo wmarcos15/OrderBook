@@ -44,9 +44,11 @@ struct Cancelled {
     bool operator==(const Cancelled&) const = default;
 };
 
+using Change = std::variant<Added, Executed, Reduced, Cancelled>;
+
 struct BookEvent {
     std::uint64_t sequence;
-    std::variant<Added, Executed, Reduced, Cancelled> change;
+    Change change;
 
     bool operator==(const BookEvent&) const = default;
 };

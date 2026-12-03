@@ -152,6 +152,11 @@ void OrderBook::clearEvents() {
     events_.clear();
 }
 
+void OrderBook::announce(const Change& change) {
+    events_.push_back({sequence_ + 1, change});
+    ++sequence_;
+}
+
 RejectReason OrderBook::rejectionOf(Price price) const {
     if (price < config_.minPrice) return RejectReason::priceBelowMinimum;
     if (price > config_.maxPrice) return RejectReason::priceAboveMaximum;
@@ -185,6 +190,8 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
         }
 
         result.selfTradeCancelledIDs.push_back(resting->order.getID());   // first: it can throw
+        if (config_.feed)
+            announce(Cancelled {resting->order.getID(), resting->order.getRemainingQuantity(), CancelReason::selfTrade});
         removeNode(resting);
         return true;
     }
@@ -198,7 +205,11 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
     OwnerID askOwner = incomingIsBuy ? resting->order.getOwnerID() : incoming.getOwnerID();
     result.trades.push_back({ bidID, askID, best.price, qty, bidOwner, askOwner });
 
-    // After the push, which can throw
+    if (config_.feed)
+        announce(Executed {resting->order.getID(), incoming.getID(), qty, best.price,
+            resting->order.getOwnerID(), incoming.getOwnerID()});
+
+    // After the pushes, which can throw
     incoming.fill(qty);
     levels_.fill(resting, qty);
 
@@ -253,7 +264,19 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
 
     // Only now: an order that never rests allocates nothing
     bool rests = !incoming.isFilled();
-    if (rests) rest(incoming);
+    if (rests) {
+        if (config_.feed) announce(Added {id, incoming.getRemainingQuantity(), 0, price, owner, side});
+        try {
+            rest(incoming);
+        } catch (...) {
+            // The order never rested, so its message goes
+            if (config_.feed) {
+                events_.pop_back();
+                --sequence_;
+            }
+            throw;
+        }
+    }
 
     finish(result, incoming, rests);
     return result;
