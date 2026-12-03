@@ -8,14 +8,6 @@
 #include <variant>
 #include <vector>
 
-namespace orderbook {
-
-inline bool operator==(const BookSnapshot& left, const BookSnapshot& right) {
-    return left.sequence == right.sequence && left.bids == right.bids && left.asks == right.asks;
-}
-
-} // namespace orderbook
-
 namespace orderbook::test {
 
 // What a consumer of the feed keeps: a snapshot plus every message after it
@@ -27,19 +19,26 @@ private:
     Orders bids_;
     Orders asks_;
 
-    void reduce(OrderID id, Quantity removed) {
+    struct Found {
+        std::vector<Added>* queue;
+        std::vector<Added>::iterator it;
+    };
+
+    Found find(OrderID id) {
         for (Orders* side : {&bids_, &asks_}) {
             for (auto& [price, queue] : *side) {
                 for (auto it = queue.begin(); it != queue.end(); ++it) {
-                    if (it->orderID != id) continue;
-
-                    if (it->quantity > removed) it->quantity -= removed;
-                    else queue.erase(it);
-                    return;
+                    if (it->orderID == id) return {&queue, it};
                 }
             }
         }
         ADD_FAILURE() << "order " << id << " is not in the copy";
+        return {nullptr, {}};
+    }
+
+    void take(const Found& found, Quantity quantity) {
+        if (found.it->quantity > quantity) found.it->quantity -= quantity;
+        else found.queue->erase(found.it);
     }
 
     void change(const Added& added) {
@@ -50,12 +49,35 @@ private:
         side[order.price].push_back(order);
     }
 
-    void change(const Executed& executed) { reduce(executed.restingID, executed.quantity); }
-    void change(const Reduced& reduced) { reduce(reduced.orderID, reduced.removedQuantity); }
-    void change(const Cancelled& cancelled) { reduce(cancelled.orderID, cancelled.removedQuantity); }
+    void change(const Executed& executed) {
+        Found found = find(executed.restingID);
+        if (found.queue == nullptr) return;
+
+        EXPECT_EQ(executed.price, found.it->price);
+        EXPECT_LE(executed.quantity, found.it->quantity);
+        take(found, executed.quantity);
+    }
+
+    void change(const Reduced& reduced) {
+        Found found = find(reduced.orderID);
+        if (found.queue == nullptr) return;
+
+        EXPECT_LT(reduced.removedQuantity, found.it->quantity);
+        take(found, reduced.removedQuantity);
+    }
+
+    void change(const Cancelled& cancelled) {
+        Found found = find(cancelled.orderID);
+        if (found.queue == nullptr) return;
+
+        EXPECT_EQ(cancelled.removedQuantity, found.it->quantity);
+        take(found, cancelled.removedQuantity);
+    }
 
 public:
-    explicit BookCopy(const BookSnapshot& snapshot) : sequence_(snapshot.sequence) {
+    explicit BookCopy(const BookSnapshot& snapshot)
+        : sequence_ {snapshot.sequence}
+    {
         for (const Added& order : snapshot.bids)
             bids_[order.price].push_back(order);
         for (const Added& order : snapshot.asks)
