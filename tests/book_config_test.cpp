@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <limits>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include "orderbook/orderbook.hpp"
@@ -204,13 +203,13 @@ TEST(BookConfigTest, AddOrder_IllegalPrice_IsRejectedAndLeavesNoTrace) {
     EXPECT_EQ(book.addOrder(BUYER, OrderType::GTC, Side::buy, 505, 10).orderID, id + 1);
 }
 
-TEST(BookConfigTest, ModifyOrder_IllegalPrice_ThrowsAndLeavesTheOrderAlone) {
+TEST(BookConfigTest, ModifyOrder_IllegalPrice_IsRejectedAndLeavesTheOrderAlone) {
     OrderBook book(tick5Config());
     OrderID id = book.addOrder(SELLER, OrderType::GTC, Side::sell, 500, 100).orderID;
     Snapshot before = snapshotOf(book);
 
     for (Price price : {503, 95, 0, 1'005})
-        EXPECT_THROW(book.modifyOrder(id, price, 100), std::invalid_argument) << "price " << price;
+        expectOrderRejected(book.modifyOrder(id, price, 100), rejectionFor(book, price), id);
 
     ASSERT_NE(book.getOrder(id), nullptr);
     EXPECT_EQ(book.getOrder(id)->getPrice(), 500);
@@ -218,8 +217,8 @@ TEST(BookConfigTest, ModifyOrder_IllegalPrice_ThrowsAndLeavesTheOrderAlone) {
     EXPECT_EQ(snapshotOf(book), before);
 }
 
-TEST(BookConfigTest, ModifyOrder_UnknownIDWithIllegalPrice_ReturnsNullopt) {
+TEST(BookConfigTest, ModifyOrder_UnknownIDWithIllegalPrice_IsRejectedAsUnknown) {
     OrderBook book(tick5Config());
 
-    EXPECT_EQ(book.modifyOrder(42, 503, 100), std::nullopt);
+    expectOrderRejected(book.modifyOrder(42, 503, 100), RejectReason::unknownOrder, 42);
 }

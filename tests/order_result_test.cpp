@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <optional>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
 #include "test_utils.hpp"
@@ -25,7 +24,7 @@ protected:
         return book_.addMarketOrder(ownerOf(side_), side_, quantity);
     }
 
-    std::optional<OrderResult> modify(OrderID id, Price price, Quantity quantity) {
+    OrderResult modify(OrderID id, Price price, Quantity quantity) {
         return book_.modifyOrder(id, at(price), quantity);
     }
 
@@ -233,10 +232,9 @@ TEST_P(OrderResultTest, ModifyNoOpOnAnUntouchedOrder_NewOrder) {
 
     auto result = modify(id, 100, 50);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
-    EXPECT_EQ(result->replacedOrderID, 0u);
-    expectResult(*result, OrderState::newOrder, CancelReason::none, 0, 50);
+    EXPECT_EQ(result.orderID, id);
+    EXPECT_EQ(result.replacedOrderID, 0u);
+    expectResult(result, OrderState::newOrder, CancelReason::none, 0, 50);
 }
 
 TEST_P(OrderResultTest, ModifyShrinkOnAnUntouchedOrder_NewOrder) {
@@ -244,10 +242,9 @@ TEST_P(OrderResultTest, ModifyShrinkOnAnUntouchedOrder_NewOrder) {
 
     auto result = modify(id, 100, 30);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
-    EXPECT_EQ(result->replacedOrderID, 0u);
-    expectResult(*result, OrderState::newOrder, CancelReason::none, 0, 30);
+    EXPECT_EQ(result.orderID, id);
+    EXPECT_EQ(result.replacedOrderID, 0u);
+    expectResult(result, OrderState::newOrder, CancelReason::none, 0, 30);
 }
 
 TEST_P(OrderResultTest, ModifyNoOpOnAPartlyTradedOrder_PartiallyFilled) {
@@ -256,10 +253,9 @@ TEST_P(OrderResultTest, ModifyNoOpOnAPartlyTradedOrder_PartiallyFilled) {
 
     auto result = modify(id, 100, 30);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
-    EXPECT_EQ(result->replacedOrderID, 0u);
-    expectResult(*result, OrderState::partiallyFilled, CancelReason::none, 20, 30);
+    EXPECT_EQ(result.orderID, id);
+    EXPECT_EQ(result.replacedOrderID, 0u);
+    expectResult(result, OrderState::partiallyFilled, CancelReason::none, 20, 30);
 }
 
 TEST_P(OrderResultTest, ModifyShrinkOnAPartlyTradedOrder_PartiallyFilled) {
@@ -268,10 +264,9 @@ TEST_P(OrderResultTest, ModifyShrinkOnAPartlyTradedOrder_PartiallyFilled) {
 
     auto result = modify(id, 100, 10);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
-    EXPECT_EQ(result->replacedOrderID, 0u);
-    expectResult(*result, OrderState::partiallyFilled, CancelReason::none, 20, 10);
+    EXPECT_EQ(result.orderID, id);
+    EXPECT_EQ(result.replacedOrderID, 0u);
+    expectResult(result, OrderState::partiallyFilled, CancelReason::none, 20, 10);
 }
 
 // --------------------------
@@ -282,10 +277,9 @@ TEST_P(OrderResultTest, ModifyReplaceThatRests_NewIDAndNewOrder) {
 
     auto result = modify(id, 99, 50);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
-    EXPECT_EQ(result->replacedOrderID, id);
-    expectResult(*result, OrderState::newOrder, CancelReason::none, 0, 50);
+    EXPECT_NE(result.orderID, id);
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::newOrder, CancelReason::none, 0, 50);
 }
 
 TEST_P(OrderResultTest, ModifyReplaceThatTradesPart_PartiallyFilled) {
@@ -294,9 +288,8 @@ TEST_P(OrderResultTest, ModifyReplaceThatTradesPart_PartiallyFilled) {
 
     auto result = modify(id, 100, 30);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->replacedOrderID, id);
-    expectResult(*result, OrderState::partiallyFilled, CancelReason::none, 20, 10);
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::partiallyFilled, CancelReason::none, 20, 10);
 }
 
 TEST_P(OrderResultTest, ModifyReplaceOfAPartlyTradedOrder_CountsOnlyTheNewOrdersTrades) {
@@ -306,9 +299,8 @@ TEST_P(OrderResultTest, ModifyReplaceOfAPartlyTradedOrder_CountsOnlyTheNewOrders
 
     auto result = modify(id, 100, 30);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->replacedOrderID, id);
-    expectResult(*result, OrderState::partiallyFilled, CancelReason::none, 5, 25);
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::partiallyFilled, CancelReason::none, 5, 25);
 }
 
 TEST_P(OrderResultTest, ModifyReplaceThatFillsCompletely_Filled) {
@@ -317,9 +309,8 @@ TEST_P(OrderResultTest, ModifyReplaceThatFillsCompletely_Filled) {
 
     auto result = modify(id, 100, 30);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->replacedOrderID, id);
-    expectResult(*result, OrderState::filled, CancelReason::none, 30, 0);
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::filled, CancelReason::none, 30, 0);
 }
 
 TEST_P(OrderResultTest, ModifyReplaceStoppedByItsOwnOrder_CancelledSelfTrade) {
@@ -328,9 +319,8 @@ TEST_P(OrderResultTest, ModifyReplaceStoppedByItsOwnOrder_CancelledSelfTrade) {
 
     auto result = modify(id, 100, 30);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->replacedOrderID, id);
-    expectResult(*result, OrderState::cancelled, CancelReason::selfTrade, 0, 0);
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::cancelled, CancelReason::selfTrade, 0, 0);
 }
 
 // --------------------------
@@ -359,8 +349,8 @@ TEST_P(OrderResultTest, FilledAndSelfTradeAdds_ReportNoRejectReason) {
 TEST_P(OrderResultTest, ModifyResults_ReportNoRejectReason) {
     OrderID id = rest(side_, 100, 50);
 
-    EXPECT_EQ(modify(id, 100, 30)->rejectReason, RejectReason::none);
-    EXPECT_EQ(modify(id, 99, 30)->rejectReason, RejectReason::none);
+    EXPECT_EQ(modify(id, 100, 30).rejectReason, RejectReason::none);
+    EXPECT_EQ(modify(id, 99, 30).rejectReason, RejectReason::none);
 }
 
 TEST_P(OrderResultTest, RejectedAdd_ReportsRejectedWithItsReason) {

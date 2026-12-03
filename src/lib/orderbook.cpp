@@ -2,6 +2,7 @@
 #include "orderbook/order.hpp"
 #include "orderbook/types.hpp"
 
+#include <cassert>
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
@@ -150,27 +151,13 @@ RejectReason OrderBook::rejectionOf(Price price) const {
     throw std::logic_error("the book has been moved from");
 }
 
-void OrderBook::rejectPrice(Price price) const {
-    RejectReason reason = rejectionOf(price);
-    if (reason == RejectReason::priceBelowMinimum)
-        throw std::invalid_argument("price below minimum");
-    if (reason == RejectReason::priceAboveMaximum)
-        throw std::invalid_argument("price above maximum");
-    throw std::invalid_argument("price not on tick");
-}
-
-OrderResult OrderBook::rejected(RejectReason reason) {
-    return {.orderID = 0, .state = OrderState::rejected, .rejectReason = reason};
+OrderResult OrderBook::rejected(RejectReason reason, OrderID orderID) {
+    return {.orderID = orderID, .state = OrderState::rejected, .rejectReason = reason};
 }
 
 // In this order, so that the comparisons cannot overflow
 [[gnu::always_inline]] bool OrderBook::isLegal(Price price) const {
     return config_.minPrice <= price && price <= config_.maxPrice && price % config_.tickSize == 0;
-}
-
-// A moved-from book has no levels, so it rejects every price
-[[gnu::always_inline]] void OrderBook::requireLegal(Price price) const {
-    if (!isLegal(price) || !levels_.hasSlots()) rejectPrice(price);
 }
 
 [[gnu::always_inline]] bool OrderBook::match(Order& incoming, Price limit, OrderResult& result) {
@@ -305,16 +292,23 @@ OrderResult OrderBook::addMarketOrder(OwnerID owner, Side side, Quantity qty) {
     unstore(node);
 }
 
-void OrderBook::cancelOrder(OrderID orderID) {
+OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
+    assert(reason != CancelReason::none);
+
+    // A moved-from book has an empty table, so it finds nothing
     detail::OrderNode* node = orders_.find(orderID);
-    if (node == nullptr) return;
+    if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
+
+    OrderResult result {.orderID = orderID, .state = OrderState::cancelled, .cancelReason = reason};
+    result.filledQuantity = node->order.getStartQuantity() - node->order.getRemainingQuantity();
 
     removeNode(node);
+    return result;
 }
 
-std::optional<OrderResult> OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity newQty) {
+OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity newQty) {
     detail::OrderNode* node = orders_.find(orderID);
-    if (node == nullptr) return std::nullopt;
+    if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
 
     OwnerID owner = node->order.getOwnerID();
     OrderType type = node->order.getType();
@@ -322,10 +316,8 @@ std::optional<OrderResult> OrderBook::modifyOrder(OrderID orderID, Price newPric
     Price oldPrice = node->order.getPrice();
     Quantity oldQty = node->order.getRemainingQuantity();
 
-    requireLegal(newPrice);
-    if (newQty == 0) 
-        throw std::invalid_argument("quantity must be greater than zero");
-
+    if (!isLegal(newPrice)) return rejected(rejectionOf(newPrice), orderID);
+    if (newQty == 0) return rejected(RejectReason::zeroQuantity, orderID);
 
     if (newPrice == oldPrice && newQty == oldQty) {
         OrderResult result {.orderID = orderID};

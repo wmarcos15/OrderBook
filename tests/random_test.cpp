@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
-#include <optional>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -127,6 +126,7 @@ private:
         ASSERT_EQ(actual.orderID, expected.orderID);
         ASSERT_EQ(actual.state, expected.state);
         ASSERT_EQ(actual.cancelReason, expected.cancelReason);
+        ASSERT_EQ(actual.rejectReason, expected.rejectReason);
         ASSERT_TRUE(actual.cancelReason == CancelReason::none || actual.state == OrderState::cancelled);
         ASSERT_EQ(actual.filledQuantity, expected.filledQuantity);
         ASSERT_EQ(actual.restingQuantity, expected.restingQuantity);
@@ -174,8 +174,10 @@ private:
     void cancelOrder() {
         OrderID id = pickID();
 
-        reference_.cancel(id);
-        book_.cancelOrder(id);
+        CancelReason reason = chance(50) ? CancelReason::requested : CancelReason::expired;
+
+        OrderResult expected = reference_.cancel(id, reason);
+        compare(book_.cancelOrder(id, reason), expected);
         ASSERT_EQ(book_.getOrder(id), nullptr);
     }
 
@@ -185,13 +187,9 @@ private:
         Price price = (order != nullptr && chance(30)) ? order->getPrice() : pickPrice(pickSide(), true);
         Quantity quantity = pick<Quantity>(1, 30) * config_.quantityUnit;
 
-        std::optional<OrderResult> expected = reference_.modify(id, price, quantity);
-        std::optional<OrderResult> actual = book_.modifyOrder(id, price, quantity);
-        ASSERT_EQ(actual.has_value(), expected.has_value());
-        if (!expected) return;
-
-        compare(*actual, *expected);
-        if (expected->orderID != id) ++counts_.movedOrders;
+        OrderResult expected = reference_.modify(id, price, quantity);
+        compare(book_.modifyOrder(id, price, quantity), expected);
+        if (expected.state != OrderState::rejected && expected.orderID != id) ++counts_.movedOrders;
     }
 
     // The checks of the state after it see that nothing changed
@@ -205,8 +203,8 @@ private:
 
         if (!reference_.orders().empty()) {
             OrderID id = reference_.orders().front().id;
-            ASSERT_THROW(book_.modifyOrder(id, price, 1), std::invalid_argument);
-            ASSERT_THROW(book_.modifyOrder(id, config_.book.minPrice, 0), std::invalid_argument);
+            expectOrderRejected(book_.modifyOrder(id, price, 1), rejectionFor(book_, price), id);
+            expectOrderRejected(book_.modifyOrder(id, config_.book.minPrice, 0), RejectReason::zeroQuantity, id);
         }
         ++counts_.rejected;
     }

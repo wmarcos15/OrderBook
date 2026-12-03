@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
 #include <tuple>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
@@ -256,13 +255,13 @@ TEST_P(PriceWindowTest, Modify_FromNearToFarAndBack_LevelFollows) {
 
     auto toFar = book_.modifyOrder(id, at(MARKET - FAR), 10);
 
-    ASSERT_TRUE(toFar.has_value());
+    ASSERT_NE(toFar.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET - FAR, 10, 1}}));
-    EXPECT_EQ(book_.getOrder(toFar->orderID)->getPrice(), at(MARKET - FAR));
+    EXPECT_EQ(book_.getOrder(toFar.orderID)->getPrice(), at(MARKET - FAR));
 
-    auto toNear = book_.modifyOrder(toFar->orderID, at(MARKET), 10);
+    auto toNear = book_.modifyOrder(toFar.orderID, at(MARKET), 10);
 
-    ASSERT_TRUE(toNear.has_value());
+    ASSERT_NE(toNear.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 10, 1}}));
     EXPECT_EQ(book_.size(), 2u);
 }
@@ -274,8 +273,8 @@ TEST_P(PriceWindowTest, Modify_QuantityDownOfAFarOrder_KeepsTheID) {
 
     auto result = book_.modifyOrder(id, at(MARKET - FAR), 4);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 4u);
     expectLevel(side_, MARKET - FAR, 9, 2);
 }
@@ -635,11 +634,11 @@ TEST_P(PriceWindowTest, Modify_HugeOrderFromNearToFarAndBack_LevelsAreExact) {
 
     auto toFar = book_.modifyOrder(id, at(MARKET - FAR), 6'000'000'000);
 
-    ASSERT_TRUE(toFar.has_value());
+    ASSERT_NE(toFar.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 3'000'000'000, 1}, {MARKET - FAR, 6'000'000'000, 1}}));
 
-    auto toNear = book_.modifyOrder(toFar->orderID, at(MARKET), 6'000'000'000);
+    auto toNear = book_.modifyOrder(toFar.orderID, at(MARKET), 6'000'000'000);
 
-    ASSERT_TRUE(toNear.has_value());
+    ASSERT_NE(toNear.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 9'000'000'000, 2}}));
 }

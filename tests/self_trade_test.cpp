@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <optional>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
 #include "test_utils.hpp"
@@ -504,11 +503,11 @@ TEST_P(SelfTradeTest, CancelNewest_ModifyCrossesItsOwnOrder_ModifiedOrderIsGone)
 
     auto result = book_.modifyOrder(id, at(100), 50);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(result->trades.empty());
-    expectCancelledNewest(*result);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_TRUE(result.trades.empty());
+    expectCancelledNewest(result);
     EXPECT_EQ(book_.getOrder(id), nullptr);
-    EXPECT_EQ(book_.getOrder(result->orderID), nullptr);
+    EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     EXPECT_EQ(best(side_), nullptr);
     ASSERT_NE(book_.getOrder(own), nullptr);
     EXPECT_EQ(book_.getOrder(own)->getRemainingQuantity(), 50u);
@@ -521,12 +520,12 @@ TEST_P(SelfTradeTest, CancelOldest_ModifyCrossesItsOwnOrder_OwnCancelledAndNewOn
 
     auto result = book_.modifyOrder(id, at(100), 50);
 
-    ASSERT_TRUE(result.has_value());
-    expectCancelledOldest(*result, {own});
+    ASSERT_NE(result.state, OrderState::rejected);
+    expectCancelledOldest(result, {own});
     EXPECT_EQ(book_.getOrder(own), nullptr);
-    ASSERT_NE(book_.getOrder(result->orderID), nullptr);
-    EXPECT_EQ(book_.getOrder(result->orderID)->getPrice(), at(100));
-    EXPECT_EQ(book_.getOrder(result->orderID)->getRemainingQuantity(), 50u);
+    ASSERT_NE(book_.getOrder(result.orderID), nullptr);
+    EXPECT_EQ(book_.getOrder(result.orderID)->getPrice(), at(100));
+    EXPECT_EQ(book_.getOrder(result.orderID)->getRemainingQuantity(), 50u);
     EXPECT_EQ(book_.size(), 1u);
 }
 
@@ -536,7 +535,7 @@ TEST_P(SelfTradeTest, ModifyReducesTheQuantity_NeverMatches) {
 
     auto result = book_.modifyOrder(id, at(100), 20);
 
-    ASSERT_TRUE(result.has_value());
-    expectNoSelfTrade(*result);
+    ASSERT_NE(result.state, OrderState::rejected);
+    expectNoSelfTrade(result);
     EXPECT_EQ(book_.size(), 2u);
 }

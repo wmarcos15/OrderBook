@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 #include "orderbook/orderbook.hpp"
@@ -87,11 +86,11 @@ TEST_P(EdgePriceTest, Modify_FromEdgeToEdge_LevelMoves) {
 
         auto result = book_.modifyOrder(id, at(to), 10);
 
-        ASSERT_TRUE(result.has_value());
-        expectBest(side_, result->orderID);
+        ASSERT_NE(result.state, OrderState::rejected);
+        expectBest(side_, result.orderID);
         expectLevel(side_, from, 0, 0);
         expectLevel(side_, to, 10, 1);
-        book_.cancelOrder(result->orderID);
+        book_.cancelOrder(result.orderID);
     }
 }
 
@@ -101,8 +100,8 @@ TEST_P(EdgePriceTest, Modify_QuantityDownAtEachEdge_KeepsTheID) {
 
         auto result = book_.modifyOrder(id, at(price), 20);
 
-        ASSERT_TRUE(result.has_value());
-        EXPECT_EQ(result->orderID, id);
+        ASSERT_NE(result.state, OrderState::rejected);
+        EXPECT_EQ(result.orderID, id);
         expectLevel(side_, price, 20, 1);
     }
 }
@@ -113,9 +112,9 @@ TEST_P(EdgePriceTest, Modify_ToTheEdgeCrossesTheOtherSide_Trades) {
 
     auto result = book_.modifyOrder(id, at(LAST), 10);
 
-    ASSERT_TRUE(result.has_value());
-    ASSERT_EQ(result->trades.size(), 1u);
-    expectTrade(result->trades[0], result->orderID, resting, LAST, 10);
+    ASSERT_NE(result.state, OrderState::rejected);
+    ASSERT_EQ(result.trades.size(), 1u);
+    expectTrade(result.trades[0], result.orderID, resting, LAST, 10);
     expectEmptyBook(book_);
 }
 
@@ -288,8 +287,8 @@ TEST_P(TickTest, Modify_AcrossTheBand_LevelMoves) {
 
     auto result = book_.modifyOrder(id, at(95), 5);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_NE(result.orderID, id);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{95, 5, 1}}));
 }
 
@@ -450,11 +449,11 @@ TEST_P(NextBestTest, BestMovedAwayByAModify) {
 
         auto moved = book_.modifyOrder(nearID, at(1), 10);
 
-        ASSERT_TRUE(moved.has_value());
+        ASSERT_NE(moved.state, OrderState::rejected);
         expectBest(side_, farID);
         EXPECT_EQ(levelsOf(book_, side_), at(Levels {{far + 1, 20, 1}, {1, 10, 1}}));
         book_.cancelOrder(farID);
-        book_.cancelOrder(moved->orderID);
+        book_.cancelOrder(moved.orderID);
     }
 }
 

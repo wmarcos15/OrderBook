@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <limits>
 #include <map>
-#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -38,6 +37,10 @@ private:
     std::vector<ReferenceOrder>::iterator locate(OrderID id) {
         return std::find_if(orders_.begin(), orders_.end(),
                             [&](const ReferenceOrder& order) { return order.id == id; });
+    }
+
+    static OrderResult unknownOrder(OrderID id) {
+        return {.orderID = id, .state = OrderState::rejected, .rejectReason = RejectReason::unknownOrder};
     }
 
     static void describe(OrderResult& result, const ReferenceOrder& order, bool rests) {
@@ -116,14 +119,19 @@ public:
         return add(owner, OrderType::IOC, side, worst, quantity);
     }
 
-    void cancel(OrderID id) {
+    OrderResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
         auto it = locate(id);
-        if (it != orders_.end()) orders_.erase(it);
+        if (it == orders_.end()) return unknownOrder(id);
+
+        OrderResult result {.orderID = id, .state = OrderState::cancelled, .cancelReason = reason};
+        result.filledQuantity = it->traded;
+        orders_.erase(it);
+        return result;
     }
 
-    std::optional<OrderResult> modify(OrderID id, Price price, Quantity quantity) {
+    OrderResult modify(OrderID id, Price price, Quantity quantity) {
         auto it = locate(id);
-        if (it == orders_.end()) return std::nullopt;
+        if (it == orders_.end()) return unknownOrder(id);
 
         if (price == it->price && quantity <= it->quantity) {
             it->quantity = quantity;

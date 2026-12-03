@@ -239,8 +239,16 @@ public:
         requireInBand(price);
 #endif
         auto result = book_.modifyOrder(id, price, qty);
+#if BENCH_API >= 4
+        if (result.state == orderbook::OrderState::rejected) {
+            if (result.rejectReason == orderbook::RejectReason::unknownOrder) return false;
+            throw std::invalid_argument("modify rejected");
+        }
+        out = summarise(result);
+#else
         if (!result) return false;
         out = summarise(*result);
+#endif
         return true;
     }
 };

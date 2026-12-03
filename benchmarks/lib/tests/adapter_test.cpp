@@ -62,10 +62,17 @@ TEST(Adapter, RandomOps_MatchTheEngine_IDsFillsAndBestPrices) {
             bool moved = adapter.modify(id, price, qty, got);
             auto want = engine.modifyOrder(id, price, qty);
 
+#if BENCH_API >= 4
+            ASSERT_EQ(moved, want.state != orderbook::OrderState::rejected);
+            if (moved) {
+                ASSERT_EQ(got.id, want.orderID);
+                ASSERT_EQ(got.trades, want.trades.size());
+#else
             ASSERT_EQ(moved, want.has_value());
             if (moved) {
                 ASSERT_EQ(got.id, want->orderID);
                 ASSERT_EQ(got.trades, want->trades.size());
+#endif
                 ids.push_back(got.id);
             }
         }

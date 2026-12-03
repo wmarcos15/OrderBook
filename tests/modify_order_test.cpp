@@ -1,6 +1,4 @@
 #include <gtest/gtest.h>
-#include <optional>
-#include <stdexcept>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
 #include "test_utils.hpp"
@@ -10,7 +8,7 @@ using namespace orderbook::test;
 
 class ModifyOrderTest : public SidedBookTest {
 protected:
-    std::optional<OrderResult> modify(OrderID id, Price price, Quantity quantity) {
+    OrderResult modify(OrderID id, Price price, Quantity quantity) {
         return book_.modifyOrder(id, at(price), quantity);
     }
 };
@@ -20,17 +18,17 @@ INSTANTIATE_FOR_BOTH_SIDES(ModifyOrderTest);
 // --------------------------
 // Nothing to modify
 // --------------------------
-TEST_P(ModifyOrderTest, UnknownID_ReturnsNullopt) {
+TEST_P(ModifyOrderTest, UnknownID_IsRejectedWithTheGivenID) {
     rest(side_, 98, 250);
 
-    EXPECT_EQ(modify(2, 20, 20), std::nullopt);
-    EXPECT_EQ(modify(999, 20, 20), std::nullopt);
+    expectOrderRejected(modify(2, 20, 20), RejectReason::unknownOrder, 2);
+    expectOrderRejected(modify(999, 20, 20), RejectReason::unknownOrder, 999);
 }
 
 // The ID is looked up before the price and the quantity are checked
-TEST_P(ModifyOrderTest, UnknownIDWithIllegalPriceAndQuantity_ReturnsNullopt) {
-    EXPECT_EQ(modify(42, 0, 100), std::nullopt);
-    EXPECT_EQ(modify(42, 98, 0), std::nullopt);
+TEST_P(ModifyOrderTest, UnknownIDWithIllegalPriceAndQuantity_IsRejectedAsUnknown) {
+    expectOrderRejected(modify(42, 0, 100), RejectReason::unknownOrder, 42);
+    expectOrderRejected(modify(42, 98, 0), RejectReason::unknownOrder, 42);
 }
 
 TEST_P(ModifyOrderTest, SamePriceAndQuantity_NothingChanges) {
@@ -40,13 +38,13 @@ TEST_P(ModifyOrderTest, SamePriceAndQuantity_NothingChanges) {
 
     auto result = modify(id, 98, 250);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
-    EXPECT_TRUE(result->trades.empty());
-    EXPECT_EQ(result->state, OrderState::newOrder);
-    EXPECT_EQ(result->filledQuantity, 0u);
-    EXPECT_EQ(result->restingQuantity, 250u);
-    EXPECT_EQ(result->replacedOrderID, 0u);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
+    EXPECT_TRUE(result.trades.empty());
+    EXPECT_EQ(result.state, OrderState::newOrder);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 250u);
+    EXPECT_EQ(result.replacedOrderID, 0u);
     EXPECT_EQ(snapshotOf(book_), before);
     expectBest(side_, id);
 }
@@ -54,24 +52,24 @@ TEST_P(ModifyOrderTest, SamePriceAndQuantity_NothingChanges) {
 // --------------------------
 // Rejected
 // --------------------------
-TEST_P(ModifyOrderTest, QuantityOfZero_ThrowsAndLeavesTheOrderAlone) {
+TEST_P(ModifyOrderTest, QuantityOfZero_IsRejectedAndLeavesTheOrderAlone) {
     OrderID id = rest(side_, 98, 100);
     Snapshot before = snapshotOf(book_);
 
-    expectInvalidArgument([&] { modify(id, 98, 0); }, "quantity must be greater than zero");
-    expectInvalidArgument([&] { modify(id, 99, 0); }, "quantity must be greater than zero");
+    expectOrderRejected(modify(id, 98, 0), RejectReason::zeroQuantity, id);
+    expectOrderRejected(modify(id, 99, 0), RejectReason::zeroQuantity, id);
 
     ASSERT_NE(book_.getOrder(id), nullptr);
     EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 100u);
     EXPECT_EQ(snapshotOf(book_), before);
 }
 
-TEST_P(ModifyOrderTest, IllegalPrice_ThrowsAndLeavesTheOrderAlone) {
+TEST_P(ModifyOrderTest, IllegalPrice_IsRejectedAndLeavesTheOrderAlone) {
     OrderID id = rest(side_, 98, 100);
     Snapshot before = snapshotOf(book_);
 
     for (Price price : {0, -1, 100'001})
-        expectInvalidArgument([&] { modify(id, price, 100); }, priceError(book_, at(price)));
+        expectOrderRejected(modify(id, price, 100), rejectionFor(book_, at(price)), id);
 
     ASSERT_NE(book_.getOrder(id), nullptr);
     EXPECT_EQ(book_.getOrder(id)->getPrice(), at(98));
@@ -81,8 +79,8 @@ TEST_P(ModifyOrderTest, IllegalPrice_ThrowsAndLeavesTheOrderAlone) {
 TEST_P(ModifyOrderTest, Rejected_ConsumesNoID) {
     OrderID id = rest(side_, 98, 100);
 
-    expectInvalidArgument([&] { modify(id, 98, 0); }, "quantity must be greater than zero");
-    expectInvalidArgument([&] { modify(id, 0, 100); }, priceError(book_, at(0)));
+    expectOrderRejected(modify(id, 98, 0), RejectReason::zeroQuantity, id);
+    expectOrderRejected(modify(id, 0, 100), rejectionFor(book_, at(0)), id);
 
     EXPECT_EQ(rest(side_, 98, 100), id + 1);
 }
@@ -95,13 +93,13 @@ TEST_P(ModifyOrderTest, QuantityDown_KeepsTheID) {
 
     auto result = modify(id, 98, 100);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
-    EXPECT_TRUE(result->trades.empty());
-    EXPECT_EQ(result->state, OrderState::newOrder);
-    EXPECT_EQ(result->filledQuantity, 0u);
-    EXPECT_EQ(result->restingQuantity, 100u);
-    EXPECT_EQ(result->replacedOrderID, 0u);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
+    EXPECT_TRUE(result.trades.empty());
+    EXPECT_EQ(result.state, OrderState::newOrder);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 100u);
+    EXPECT_EQ(result.replacedOrderID, 0u);
     EXPECT_EQ(book_.size(), 1u);
 }
 
@@ -136,8 +134,8 @@ TEST_P(ModifyOrderTest, PartiallyFilledQuantityBelowTheRemaining_KeepsTheID) {
 
     auto result = modify(id, 98, 50);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
     expectLevel(side_, 98, 50, 1);
 }
 
@@ -148,8 +146,8 @@ TEST_P(ModifyOrderTest, PartiallyFilledQuantityEqualToTheRemaining_NothingChange
 
     auto result = modify(id, 98, 60);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
     expectBest(side_, id);
     expectLevel(side_, 98, 70, 2);
 }
@@ -161,8 +159,8 @@ TEST_P(ModifyOrderTest, PartiallyFilledQuantityBetweenRemainingAndStart_GetsANew
 
     auto result = modify(id, 98, 80);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_NE(result.orderID, id);
     expectBest(side_, behind);
     expectLevel(side_, 98, 90, 2);
 }
@@ -229,12 +227,12 @@ TEST_P(ModifyOrderTest, QuantityUp_GetsANewID) {
 
     auto result = modify(id, 99, 150);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
-    EXPECT_TRUE(result->trades.empty());
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_NE(result.orderID, id);
+    EXPECT_TRUE(result.trades.empty());
     EXPECT_EQ(book_.getOrder(id), nullptr);
-    ASSERT_NE(book_.getOrder(result->orderID), nullptr);
-    EXPECT_EQ(book_.getOrder(result->orderID)->getOwnerID(), ownerOf(side_));
+    ASSERT_NE(book_.getOrder(result.orderID), nullptr);
+    EXPECT_EQ(book_.getOrder(result.orderID)->getOwnerID(), ownerOf(side_));
     expectLevel(side_, 99, 150, 1);
 }
 
@@ -256,14 +254,14 @@ TEST_P(ModifyOrderTest, PriceChange_OrderMovesWithANewID) {
 
     auto result = modify(id, 99, 100);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
-    EXPECT_TRUE(result->trades.empty());
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_NE(result.orderID, id);
+    EXPECT_TRUE(result.trades.empty());
     EXPECT_EQ(book_.getOrder(id), nullptr);
-    expectBest(side_, result->orderID);
+    expectBest(side_, result.orderID);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{99, 100, 1}, {98, 30, 1}}));
 
-    const Order* order = book_.getOrder(result->orderID);
+    const Order* order = book_.getOrder(result.orderID);
     ASSERT_NE(order, nullptr);
     EXPECT_EQ(order->getOwnerID(), ownerOf(side_));
     EXPECT_EQ(order->getType(), OrderType::GTC);
@@ -276,8 +274,8 @@ TEST_P(ModifyOrderTest, PriceChangeWithLessQuantity_OrderMovesWithANewID) {
 
     auto result = modify(id, 97, 40);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_NE(result.orderID, id);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{97, 40, 1}}));
 }
 
@@ -296,8 +294,8 @@ TEST_P(ModifyOrderTest, PriceChangeAwayAndBack_LosesTimePriority) {
     OrderID behind = rest(side_, 99, 100);
 
     auto moved = modify(id, 98, 100);
-    ASSERT_TRUE(moved.has_value());
-    modify(moved->orderID, 99, 100);
+    ASSERT_NE(moved.state, OrderState::rejected);
+    modify(moved.orderID, 99, 100);
 
     expectBest(side_, behind);
 }
@@ -321,10 +319,10 @@ TEST_P(ModifyOrderTest, PriceChangeCrossesTheSpread_TradesAndTheRemainderRests) 
 
     auto result = modify(id, 100, 100);
 
-    ASSERT_TRUE(result.has_value());
-    ASSERT_EQ(result->trades.size(), 1u);
-    expectTrade(result->trades[0], result->orderID, resting, 100, 50);
-    expectBest(side_, result->orderID);
+    ASSERT_NE(result.state, OrderState::rejected);
+    ASSERT_EQ(result.trades.size(), 1u);
+    expectTrade(result.trades[0], result.orderID, resting, 100, 50);
+    expectBest(side_, result.orderID);
     expectLevel(side_, 100, 50, 1);
     expectLevel(side_, 98, 0, 0);
     EXPECT_EQ(best(other_), nullptr);
@@ -336,22 +334,22 @@ TEST_P(ModifyOrderTest, PriceAndQuantityChangeCrossTheSpread_FullyFilled) {
 
     auto result = modify(id, 101, 200);
 
-    ASSERT_TRUE(result.has_value());
-    ASSERT_EQ(result->trades.size(), 1u);
-    expectTrade(result->trades[0], result->orderID, resting, 101, 200);
-    EXPECT_EQ(book_.getOrder(result->orderID), nullptr);
+    ASSERT_NE(result.state, OrderState::rejected);
+    ASSERT_EQ(result.trades.size(), 1u);
+    expectTrade(result.trades[0], result.orderID, resting, 101, 200);
+    EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectEmptyBook(book_);
 }
 
 TEST_P(ModifyOrderTest, ModifiedOrderFilledLater_TradeCarriesItsOwner) {
     OrderID id = rest(other_, 105, 50);
     auto moved = modify(id, 100, 50);
-    ASSERT_TRUE(moved.has_value());
+    ASSERT_NE(moved.state, OrderState::rejected);
 
     OrderResult result = add(OrderType::GTC, side_, 100, 50);
 
     ASSERT_EQ(result.trades.size(), 1u);
-    expectTrade(result.trades[0], result.orderID, moved->orderID, 100, 50);
+    expectTrade(result.trades[0], result.orderID, moved.orderID, 100, 50);
 }
 
 // --------------------------
@@ -363,8 +361,8 @@ TEST_P(ModifyOrderTest, QuantityDownFrom6BillionTo5Billion_KeepsTheIDAndTheTotal
 
     auto result = modify(id, 98, 5'000'000'000);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 5'000'000'000u);
     EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 5'000'000'000u);
     expectLevel(side_, 98, 8'000'000'000, 2);
@@ -376,10 +374,10 @@ TEST_P(ModifyOrderTest, QuantityUpFrom6BillionTo7Billion_GetsANewIDAndTheTotalIs
 
     auto result = modify(id, 98, 7'000'000'000);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_NE(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_NE(result.orderID, id);
     EXPECT_EQ(book_.getOrder(id), nullptr);
-    EXPECT_EQ(book_.getOrder(result->orderID)->getStartQuantity(), 7'000'000'000u);
+    EXPECT_EQ(book_.getOrder(result.orderID)->getStartQuantity(), 7'000'000'000u);
     expectBest(side_, behind);
     expectLevel(side_, 98, 10'000'000'000, 2);
 }
@@ -391,6 +389,6 @@ TEST_P(ModifyOrderTest, PriceChangeOfAn8BillionOrder_BothLevelsAreExact) {
 
     auto result = modify(id, 99, 8'000'000'000);
 
-    ASSERT_TRUE(result.has_value());
+    ASSERT_NE(result.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{99, 12'000'000'000, 2}, {98, 3'000'000'000, 1}}));
 }

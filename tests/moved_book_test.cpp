@@ -159,17 +159,17 @@ TYPED_TEST(MovedBookTest, Source_MarketOrder_ThrowsLogicError) {
 
 TYPED_TEST(MovedBookTest, Source_CancelOrder_HasNoEffect) {
     for (OrderID id : {this->firstBid_, this->secondBid_, this->ask_})
-        this->source_.cancelOrder(id);
+        expectOrderRejected(this->source_.cancelOrder(id), RejectReason::unknownOrder, id);
 
     expectEmptyBook(this->source_);
     this->expectTargetHoldsEverything();
 }
 
-TYPED_TEST(MovedBookTest, Source_ModifyOrder_ReturnsNullopt) {
-    EXPECT_EQ(this->source_.modifyOrder(this->firstBid_, 98, 50), std::nullopt);
-    EXPECT_EQ(this->source_.modifyOrder(this->firstBid_, 99, 10), std::nullopt);
-    EXPECT_EQ(this->source_.modifyOrder(this->ask_, 102, 20), std::nullopt);
-    EXPECT_EQ(this->source_.modifyOrder(this->ask_, 101, 5), std::nullopt);
+TYPED_TEST(MovedBookTest, Source_ModifyOrder_IsRejectedAsUnknown) {
+    expectOrderRejected(this->source_.modifyOrder(this->firstBid_, 98, 50), RejectReason::unknownOrder, this->firstBid_);
+    expectOrderRejected(this->source_.modifyOrder(this->firstBid_, 99, 10), RejectReason::unknownOrder, this->firstBid_);
+    expectOrderRejected(this->source_.modifyOrder(this->ask_, 102, 20), RejectReason::unknownOrder, this->ask_);
+    expectOrderRejected(this->source_.modifyOrder(this->ask_, 101, 5), RejectReason::unknownOrder, this->ask_);
     this->expectTargetHoldsEverything();
 }
 
@@ -209,13 +209,14 @@ TYPED_TEST(MovedBookTest, Target_AfterTouchingTheSource_CanMatch) {
 TYPED_TEST(MovedBookTest, Target_AfterTouchingTheSource_CanCancelAndModify) {
     this->touchSource();
 
-    this->target_->cancelOrder(this->firstBid_);
-    auto reduced = this->target_->modifyOrder(this->secondBid_, 99, 10);
-    auto moved = this->target_->modifyOrder(this->ask_, 102, 20);
+    OrderResult cancelled = this->target_->cancelOrder(this->firstBid_);
+    OrderResult reduced = this->target_->modifyOrder(this->secondBid_, 99, 10);
+    OrderResult moved = this->target_->modifyOrder(this->ask_, 102, 20);
 
-    ASSERT_TRUE(reduced.has_value());
-    EXPECT_EQ(reduced->orderID, this->secondBid_);
-    ASSERT_TRUE(moved.has_value());
+    EXPECT_EQ(cancelled.state, OrderState::cancelled);
+    EXPECT_EQ(reduced.orderID, this->secondBid_);
+    EXPECT_NE(reduced.state, OrderState::rejected);
+    EXPECT_NE(moved.state, OrderState::rejected);
     EXPECT_EQ(this->target_->getOrder(this->firstBid_), nullptr);
     EXPECT_EQ(levelsOf(*this->target_, Side::buy), (Levels {{99, 10, 1}}));
     EXPECT_EQ(levelsOf(*this->target_, Side::sell), (Levels {{102, 20, 1}}));
@@ -440,7 +441,7 @@ TYPED_TEST(MovedWindowBookTest, Source_FarLevelsAreGone_QueriesReturnZeroAndOrde
 
 TYPED_TEST(MovedWindowBookTest, Source_CancelAndModifyOfFarOrders_DoNothing) {
     this->source_.cancelOrder(this->bidFar_);
-    EXPECT_EQ(this->source_.modifyOrder(this->askFar_, 9'000'005, 10), std::nullopt);
+    expectOrderRejected(this->source_.modifyOrder(this->askFar_, 9'000'005, 10), RejectReason::unknownOrder, this->askFar_);
 
     this->expectTargetHoldsEverything();
 }

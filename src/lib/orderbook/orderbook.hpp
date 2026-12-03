@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
-#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -51,12 +50,10 @@ private:
     // Throws logic_error if the price is legal, which means the book has been moved from
     RejectReason rejectionOf(Price price) const;
 
-    [[noreturn]] void rejectPrice(Price price) const;
-
-    static OrderResult rejected(RejectReason reason);
+    // The ID is 0 for an add, which uses none
+    static OrderResult rejected(RejectReason reason, OrderID orderID = 0);
 
     inline bool isLegal(Price price) const;
-    inline void requireLegal(Price price) const;
 
     template<Side opposite>
     static bool isBeyond(Price price, Price limit) {
@@ -173,8 +170,8 @@ public:
 
     OrderResult addOrder(OwnerID owner, OrderType type, Side side, Price price, Quantity qty);
     OrderResult addMarketOrder(OwnerID owner, Side side, Quantity qty);
-    void cancelOrder(OrderID orderID);
-    std::optional<OrderResult> modifyOrder(OrderID orderID, Price newPrice, Quantity newQty);
+    OrderResult cancelOrder(OrderID orderID, CancelReason reason = CancelReason::requested);
+    OrderResult modifyOrder(OrderID orderID, Price newPrice, Quantity newQty);
 
 };
 

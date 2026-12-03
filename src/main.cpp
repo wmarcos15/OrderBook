@@ -31,11 +31,11 @@ int main() {
     }
     std::cout << '\n';
 
-    OrderResult trimmed = book.modifyOrder(bid.orderID, 10'002, 10).value();
+    OrderResult trimmed = book.modifyOrder(bid.orderID, 10'002, 10);
     std::cout << "Trimmed #" << bid.orderID << " to 10 units | ID after modify: #"
         << trimmed.orderID << " (unchanged, queue position kept)\n";
 
-    OrderResult moved = book.modifyOrder(trimmed.orderID, 10'003, 10).value();
+    OrderResult moved = book.modifyOrder(trimmed.orderID, 10'003, 10);
     std::cout << "Repriced to €10003 | ID after modify: #"
         << moved.orderID << " (new order, time priority lost)\n\n";
 
