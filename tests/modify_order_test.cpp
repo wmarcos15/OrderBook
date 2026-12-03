@@ -99,7 +99,7 @@ TEST_P(ModifyOrderTest, QuantityDown_KeepsTheID) {
     EXPECT_EQ(book_.size(), 1u);
 }
 
-TEST_P(ModifyOrderTest, QuantityDown_OnlyTheRemainingQuantityChanges) {
+TEST_P(ModifyOrderTest, QuantityDown_StartAndRemainingDropTogether) {
     OrderID id = rest(side_, 98, 250);
     rest(side_, 98, 75);
 
@@ -108,7 +108,7 @@ TEST_P(ModifyOrderTest, QuantityDown_OnlyTheRemainingQuantityChanges) {
     const Order* order = book_.getOrder(id);
     ASSERT_NE(order, nullptr);
     EXPECT_EQ(order->getRemainingQuantity(), 100u);
-    EXPECT_EQ(order->getStartQuantity(), 250u);
+    EXPECT_EQ(order->getStartQuantity(), 100u);
     EXPECT_EQ(order->getOwnerID(), ownerOf(side_));
     EXPECT_EQ(order->getPrice(), at(98));
     expectLevel(side_, 98, 175, 2);
@@ -306,7 +306,7 @@ TEST_P(ModifyOrderTest, QuantityDownFrom6BillionTo5Billion_KeepsTheIDAndTheTotal
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->orderID, id);
     EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 5'000'000'000u);
-    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 6'000'000'000u);
+    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 5'000'000'000u);
     expectLevel(side_, 98, 8'000'000'000, 2);
 }
 

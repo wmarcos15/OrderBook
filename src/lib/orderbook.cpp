@@ -306,7 +306,7 @@ std::optional<OrderResult> OrderBook::modifyOrder(OrderID orderID, Price newPric
 
     // Friendly
     if (newPrice == oldPrice && newQty < oldQty) {
-        levels_.fill(node, oldQty - newQty);
+        levels_.reduce(node, oldQty - newQty);
         return OrderResult({orderID, {}});
     }
 

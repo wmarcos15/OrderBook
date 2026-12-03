@@ -189,6 +189,12 @@ public:
         node->level->data.qty_ -= quantity;
     }
 
+    static void reduce(OrderNode* node, Quantity quantity) {
+        assert(quantity <= node->order.getRemainingQuantity());
+        node->order.reduce(quantity);
+        node->level->data.qty_ -= quantity;
+    }
+
     [[gnu::always_inline]] void remove(OrderNode* node) {
         Level& level = *node->level;
         level.queue.unlink(node);

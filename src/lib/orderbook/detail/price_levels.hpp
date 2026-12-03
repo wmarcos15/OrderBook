@@ -281,6 +281,10 @@ public:
         Window::fill(node, quantity);
     }
 
+    static void reduce(OrderNode* node, Quantity quantity) {
+        Window::reduce(node, quantity);
+    }
+
     [[gnu::always_inline]] void remove(OrderNode* node) {
         if (window_.holds(node)) {
             window_.remove(node);

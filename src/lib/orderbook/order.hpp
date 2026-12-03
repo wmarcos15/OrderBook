@@ -2,6 +2,7 @@
 #include "orderbook/types.hpp"
 
 #include <algorithm>
+#include <cassert>
 
 namespace orderbook {
 
@@ -28,6 +29,12 @@ class Order {
         OwnerID getOwnerID() const {return ownerID_;}
         bool isFilled() const {return remainingQuantity_ == 0;}
         void fill(Quantity qty) {remainingQuantity_ -= std::min(remainingQuantity_, qty);}
+
+        void reduce(Quantity qty) {
+            assert(qty <= remainingQuantity_);
+            startQuantity_ -= qty;
+            remainingQuantity_ -= qty;
+        }
 };
 
 } // namespace orderbook
