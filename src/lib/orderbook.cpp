@@ -335,6 +335,7 @@ OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
     OrderResult result {.orderID = orderID, .state = OrderState::cancelled, .cancelReason = reason};
     result.filledQuantity = node->order.getStartQuantity() - node->order.getRemainingQuantity();
 
+    if (config_.feed) announce(Cancelled {orderID, node->order.getRemainingQuantity(), reason});
     removeNode(node);
     return result;
 }
@@ -360,6 +361,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     // Friendly
     if (newPrice == oldPrice && newQty < oldQty) {
+        if (config_.feed) announce(Reduced {orderID, oldQty - newQty});
         levels_.reduce(node, oldQty - newQty);
 
         OrderResult result {.orderID = orderID};
@@ -368,19 +370,40 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
     }
 
     // Unfriendly
+    std::size_t restingBefore = size();
+    std::size_t eventsBefore = events_.size();
+    std::uint64_t sequenceBefore = sequence_;
+    if (config_.feed) announce(Cancelled {orderID, oldQty, CancelReason::replaced});
+
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
     OrderResult result {.orderID = incoming.getID(), .replacedOrderID = orderID};
     bool rests {false};
+    bool added {false};
 
     // Matching only touches the other side, so the original can stay until nothing can throw
     try {
         if (match(incoming, newPrice, result) && !incoming.isFilled()) {
+            if (config_.feed) {
+                announce(Added {incoming.getID(), incoming.getRemainingQuantity(), orderID, newPrice, owner, side});
+                added = true;
+            }
             rest(incoming);
             rests = true;
         }
     } catch (...) {
-        // It can only stay if it has not been replaced in part
-        if (!result.trades.empty() || !result.selfTradeCancelledIDs.empty()) removeNode(node);
+        // The order never rested, so its message goes
+        if (added) {
+            events_.pop_back();
+            --sequence_;
+        }
+
+        // It can only stay if the book has not changed, and the buffer must say the same
+        if (incoming.getRemainingQuantity() < newQty || size() < restingBefore) {
+            removeNode(node);
+        } else if (config_.feed) {
+            events_.erase(events_.begin() + eventsBefore, events_.end());
+            sequence_ = sequenceBefore;
+        }
         throw;
     }
 
