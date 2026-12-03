@@ -21,6 +21,10 @@
 #error "BENCH_API must be 1, 2, 3 or 4"
 #endif
 
+#if defined(BENCH_FEED) && BENCH_API < 4
+#error "BENCH_FEED needs BENCH_API 4: older tags have no feed"
+#endif
+
 namespace bench {
 
 #if BENCH_API == 1
@@ -147,6 +151,9 @@ private:
 #if BENCH_API >= 3
         engine.windowSize = config.window;
 #endif
+#ifdef BENCH_FEED
+        engine.feed = true;
+#endif
         return EngineBook(engine);
 #endif
     }
@@ -165,6 +172,13 @@ private:
     }
 
     static EngineSide sideOf(bool sell) {return sell ? EngineSide::sell : EngineSide::buy;}
+
+    // A consumer reads the messages of each call, so the buffer never grows
+    void drainEvents() {
+#ifdef BENCH_FEED
+        book_.clearEvents();
+#endif
+    }
 
 #if BENCH_API == 1
     // v1 takes any positive price, so the adapter throws like v2 does
@@ -185,6 +199,11 @@ public:
     const bench_book_config& config() const {return config_;}
 
     std::size_t size() const {return book_.size();}
+
+#ifdef BENCH_FEED
+    bool feedOn() const {return book_.getBookConfig().feed;}
+    std::size_t pendingEvents() const {return book_.events().size();}
+#endif
 
     // 0 when the side is empty
     std::int32_t bestBid() const {
@@ -215,23 +234,30 @@ public:
 #if BENCH_API == 1
         (void)owner;
         requireInBand(price);
-        return summarise(book_.addOrder(type, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(type, sideOf(sell), price, qty));
 #else
-        return summarise(book_.addOrder(owner, type, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(owner, type, sideOf(sell), price, qty));
 #endif
+        drainEvents();
+        return out;
     }
 
     AddResult addFok(std::uint32_t owner, bool sell, std::int32_t price, std::uint32_t qty) {
 #if BENCH_API == 1
         (void)owner;
         requireInBand(price);
-        return summarise(book_.addOrder(EngineType::FOK, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(EngineType::FOK, sideOf(sell), price, qty));
 #else
-        return summarise(book_.addOrder(owner, EngineType::FOK, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(owner, EngineType::FOK, sideOf(sell), price, qty));
 #endif
+        drainEvents();
+        return out;
     }
 
-    void cancel(std::uint64_t id) {book_.cancelOrder(id);}
+    void cancel(std::uint64_t id) {
+        book_.cancelOrder(id);
+        drainEvents();
+    }
 
     // False when the order is not in the book. A move gets a new ID, which goes in out.
     bool modify(std::uint64_t id, std::int32_t price, std::uint32_t qty, AddResult& out) {
@@ -239,6 +265,7 @@ public:
         requireInBand(price);
 #endif
         auto result = book_.modifyOrder(id, price, qty);
+        drainEvents();
 #if BENCH_API >= 4
         if (result.state == orderbook::OrderState::rejected) {
             if (result.rejectReason == orderbook::RejectReason::unknownOrder) return false;

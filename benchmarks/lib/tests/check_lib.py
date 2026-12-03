@@ -1,7 +1,7 @@
 """Reads bench_lib_info from built libraries and checks what the plan says about each tag.
 
 Usage: python3 -I check_lib.py LIB...
-The expected values are looked up by the library name (v1.0.0, v2.2.1, main-labels, ...).
+The expected values are looked up by the library name (v1.0.0, v2.2.1, main-labels, status-feed, ...).
 Names that are not known (patches) only get the checks that hold for every library.
 """
 import ctypes
@@ -23,6 +23,9 @@ API_BY_TAG = {
     "v2.3.1": "3",
     "main": "4",
     "main-labels": "4",
+    "main-feed": "4",
+    "status": "4",
+    "status-feed": "4",
 }
 
 LIMITED_BAND = {"v2.2.0", "v2.2.1"}
@@ -79,6 +82,8 @@ def check(path):
             problems.append("window capability is wrong")
         if bool(caps & CAP_LABELS) != (name == "main-labels"):
             problems.append("labels capability is wrong")
+        if name.endswith("-feed") != ("feed" in info.flags.decode().split()):
+            problems.append("feed flag is wrong")
         if info.max_window != (262144 if api in ("3", "4") else 0):
             problems.append(f"max_window is {info.max_window}")
 

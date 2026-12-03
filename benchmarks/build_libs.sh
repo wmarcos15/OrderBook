@@ -4,7 +4,7 @@
 # Usage: build_libs.sh [--out DIR] SPEC...
 #   SPEC = NAME=REV[+PATCH.diff][:opt,...]
 #   REV  = a git rev, or . for the working tree
-#   opt  = labels | reverse | shuffle=SEED | align64 | api=N
+#   opt  = labels | feed | reverse | shuffle=SEED | align64 | api=N
 # Standard set:
 #   build_libs.sh v1.0.0 v2.0.0 v2.1.0 v2.2.0 v2.2.1 v2.3.0 v2.3.1 main=. main-labels=.:labels
 set -euo pipefail
@@ -19,7 +19,7 @@ BASE_FLAGS=(-std=c++20 -O3 -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlin
 
 usage() {
     echo "Usage: build_libs.sh [--out DIR] SPEC..." >&2
-    echo "  SPEC = NAME=REV[+PATCH.diff][:labels,reverse,shuffle=SEED,align64,api=N]" >&2
+    echo "  SPEC = NAME=REV[+PATCH.diff][:labels,feed,reverse,shuffle=SEED,align64,api=N]" >&2
     exit 1
 }
 
@@ -76,11 +76,12 @@ buildOne() {
     if [[ "${rest}" == *+* ]]; then patch="${rest#*+}"; rest="${rest%%+*}"; fi
     local rev="${rest}"
 
-    local labels=0 order="" align=0 apiOverride=""
+    local labels=0 feed=0 order="" align=0 apiOverride=""
     local IFS=','
     for opt in ${opts}; do
         case "${opt}" in
             labels) labels=1 ;;
+            feed) feed=1 ;;
             reverse) order="reverse" ;;
             shuffle=*) order="${opt}" ;;
             align64) align=1 ;;
@@ -122,6 +123,10 @@ buildOne() {
     if (( labels )); then
         flags+=(-DORDERBOOK_BENCH_COUNTERS -DBENCH_LABELS)
         flagText+=" labels"
+    fi
+    if (( feed )); then
+        flags+=(-DBENCH_FEED)
+        flagText+=" feed"
     fi
     if (( align )); then
         flags+=(-falign-functions=64)
