@@ -79,6 +79,8 @@ OrderBook& OrderBook::operator=(OrderBook&& other) noexcept {
         levels_ = std::move(other.levels_);
         orders_ = std::move(other.orders_);
         policies_ = std::move(other.policies_);
+        events_ = std::move(other.events_);
+        sequence_ = other.sequence_;
     }
     return *this;
 }
@@ -138,8 +140,16 @@ SelfTradePolicy OrderBook::getSelfTradePolicy(OwnerID ownerID) const {
     return config_.defaultSelfTradePolicy;
 }
 
+std::span<const BookEvent> OrderBook::events() const {
+    return events_;
+}
+
 void OrderBook::setSelfTradePolicy(OwnerID ownerID, SelfTradePolicy policy) {
     policies_[ownerID] = policy;
+}
+
+void OrderBook::clearEvents() {
+    events_.clear();
 }
 
 RejectReason OrderBook::rejectionOf(Price price) const {

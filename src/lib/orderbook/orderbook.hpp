@@ -3,13 +3,16 @@
 #include "orderbook/detail/order_table.hpp"
 #include "orderbook/detail/pool.hpp"
 #include "orderbook/detail/price_levels.hpp"
+#include "orderbook/events.hpp"
 #include "orderbook/order.hpp"
 #include "orderbook/trade.hpp"
 #include "orderbook/types.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -21,6 +24,7 @@ struct BookConfig {
     Price maxPrice {std::numeric_limits<Price>::max()};
     SelfTradePolicy defaultSelfTradePolicy {SelfTradePolicy::cancelNewest};
     std::size_t windowSize {65'536};
+    bool feed {false};
 };
 
 // One price level as getDepth reports it
@@ -83,6 +87,9 @@ private:
     inline void removeNode(detail::OrderNode* node);
 
     std::unordered_map<OwnerID, SelfTradePolicy> policies_;
+
+    std::vector<BookEvent> events_;
+    std::uint64_t sequence_ {0};
 
     template<Side opposite>
     [[gnu::always_inline]] bool matchAgainst(Order& incoming, Price limit, OrderResult& result) {
@@ -165,8 +172,10 @@ public:
     std::vector<LevelView> getDepth(Side side, std::size_t levels) const; // best level first
     const BookConfig& getBookConfig() const;
     SelfTradePolicy getSelfTradePolicy(OwnerID ownerID) const;
+    std::span<const BookEvent> events() const;
 
     void setSelfTradePolicy(OwnerID ownerID, SelfTradePolicy policy);
+    void clearEvents();
 
     OrderResult addOrder(OwnerID owner, OrderType type, Side side, Price price, Quantity qty);
     OrderResult addMarketOrder(OwnerID owner, Side side, Quantity qty);

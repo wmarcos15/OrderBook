@@ -1,7 +1,7 @@
 #include "orderbook/orderbook.hpp"
 
 // The library headers must only be reachable through the orderbook/ prefix
-#if __has_include("orderbook.hpp") || __has_include("types.hpp") || __has_include("order.hpp") || __has_include("trade.hpp")
+#if __has_include("orderbook.hpp") || __has_include("types.hpp") || __has_include("order.hpp") || __has_include("trade.hpp") || __has_include("events.hpp")
 #error "a bare OrderBook header name resolves"
 #endif
 
