@@ -15,8 +15,8 @@
 #include <vector>
 
 // BENCH_API says which generation of the engine this library is built against:
-// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0 and v2.3.1 (price window),
-// 4 = main (rejects bad adds instead of throwing)
+// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0 to v3 (price window),
+// 4 = main (rejects bad orders instead of throwing)
 #ifndef BENCH_API
 #error "BENCH_API must be 1, 2, 3 or 4"
 #endif
@@ -161,7 +161,7 @@ private:
     template<typename Result>
     static AddResult summarise(const Result& result) {
 #if BENCH_API >= 4
-        // The harness reports a bad order as an engine error, as the older tags throw
+        // Older tags throw on a bad order, and the harness counts that as an engine error
         if (result.state == orderbook::OrderState::rejected) throw std::invalid_argument("order rejected");
 #endif
         AddResult out;
@@ -173,7 +173,7 @@ private:
 
     static EngineSide sideOf(bool sell) {return sell ? EngineSide::sell : EngineSide::buy;}
 
-    // A consumer reads the messages of each call, so the buffer never grows
+    // As the runner would: read after every call
     void drainEvents() {
 #ifdef BENCH_FEED
         book_.clearEvents();

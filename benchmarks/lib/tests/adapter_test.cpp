@@ -220,7 +220,7 @@ TEST(Fits, Window65536_IsAccepted) {
     EXPECT_TRUE(bench::fits(makeConfig(1, 1'000, 65'536), reason));
 }
 
-TEST(Fits, Window262144_IsAcceptedOnApi3) {
+TEST(Fits, Window262144_IsAcceptedFromApi3) {
     std::string reason;
 
     EXPECT_EQ(bench::fits(makeConfig(1, 1'000, 262'144), reason), BENCH_API >= 3);
@@ -391,7 +391,6 @@ TEST(TestHost, Outputs_AreCaptured) {
 // --------------------------
 // Feed
 // --------------------------
-
 #ifdef BENCH_FEED
 TEST(AdapterFeed, Trade_LeavesTheBufferEmpty) {
     bench::Book adapter(makeConfig(900, 1'100));
@@ -406,13 +405,24 @@ TEST(AdapterFeed, Trade_LeavesTheBufferEmpty) {
     adapter.cancel(1);
     EXPECT_EQ(adapter.pendingEvents(), 0u);
 }
+
+TEST(AdapterFeed, Modify_LeavesTheBufferEmpty) {
+    bench::Book adapter(makeConfig(900, 1'100));
+    ASSERT_TRUE(adapter.feedOn());
+    std::uint64_t id = adapter.add(1, false, false, 1'000, 10).id;
+    bench::AddResult out;
+
+    ASSERT_TRUE(adapter.modify(id, 1'010, 10, out));
+
+    EXPECT_EQ(adapter.pendingEvents(), 0u);
+}
 #endif
 
 // --------------------------
 // Library info
 // --------------------------
 
-TEST(Info, MainLibrary_ReportsApi3WithAllCapabilities) {
+TEST(Info, MainLibrary_ReportsApi4WithAllCapabilities) {
     const bench_info* info = bench_lib_info();
 
     ASSERT_NE(info, nullptr);
