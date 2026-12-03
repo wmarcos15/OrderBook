@@ -1069,7 +1069,8 @@ bool verifyReplay(const std::string& path, std::string& problem) {
             case BENCH_OP_MODIFY: {
                 result = book.modifyOrder(record.id, record.price, record.qty);
                 if (result.state == orderbook::OrderState::rejected) {
-                    mismatch.note("modify of an unknown order", index);
+                    mismatch.note(result.rejectReason == orderbook::RejectReason::unknownOrder
+                        ? "modify of an unknown order" : "modify rejected", index);
                     return;
                 }
                 OrderID expected = (record.flags & BENCH_FLAG_NEW_ID) ? nextID : record.id;

@@ -1156,7 +1156,9 @@ bool verifyReplay(const std::string& path, std::string& message) {
                 book.cancelOrder(record.id);
             } else if (record.op == BENCH_OP_MODIFY) {
                 orderbook::OrderResult result = book.modifyOrder(record.id, record.price, record.qty);
-                if (result.state == orderbook::OrderState::rejected) return fail("modify of an order that is not there");
+                if (result.rejectReason == orderbook::RejectReason::unknownOrder)
+                    return fail("modify of an order that is not there");
+                if (result.state == orderbook::OrderState::rejected) return fail("modify rejected");
 
                 u64 expected = (record.flags & BENCH_FLAG_NEW_ID) ? nextID[record.book]++ : record.id;
                 u64 filled {0};
