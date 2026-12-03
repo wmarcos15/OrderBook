@@ -29,12 +29,13 @@ sha256() {
     fi
 }
 
-# 1 for v1 (no namespace), 3 when the book has a price window, 2 otherwise
+# 1 for v1 (no namespace), 4 when the engine rejects bad adds, 3 when the book has a price window, 2 otherwise
 detectApi() {
     local lib="$1"
     if [[ -d "${lib}/orderbook" ]]; then lib="${lib}/orderbook"; fi
 
     if ! grep -q 'namespace orderbook' "${lib}/types.hpp"; then echo 1
+    elif grep -q 'RejectReason' "${lib}/types.hpp"; then echo 4
     elif grep -q 'windowSize' "${lib}/orderbook.hpp"; then echo 3
     else echo 2
     fi

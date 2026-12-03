@@ -126,17 +126,17 @@ TEST_P(MarketOrderTest, OnlyItsOwnSideHasOrders_NoTradesAndBookUntouched) {
 // --------------------------
 // Rejected
 // --------------------------
-TEST_P(MarketOrderTest, QuantityOfZeroOnAnEmptyBook_ThrowsAndConsumesNoID) {
-    expectInvalidArgument([&] { market(0); }, "quantity must be greater than zero");
+TEST_P(MarketOrderTest, QuantityOfZeroOnAnEmptyBook_IsRejectedAndConsumesNoID) {
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
 
     EXPECT_EQ(rest(side_, 100, 50), 1u);
 }
 
-TEST_P(MarketOrderTest, QuantityOfZeroWithOrdersToTake_ThrowsAndLeavesNoTrace) {
+TEST_P(MarketOrderTest, QuantityOfZeroWithOrdersToTake_IsRejectedAndLeavesNoTrace) {
     OrderID resting = rest(other_, 100, 50);
     Snapshot before = snapshotOf(book_);
 
-    expectInvalidArgument([&] { market(0); }, "quantity must be greater than zero");
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
 
     EXPECT_EQ(snapshotOf(book_), before);
     EXPECT_EQ(rest(other_, 100, 50), resting + 1);

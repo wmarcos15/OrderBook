@@ -145,7 +145,7 @@ TEST(Fits, Window65536_IsAccepted) {
 TEST(Fits, Window262144_IsAcceptedOnApi3) {
     std::string reason;
 
-    EXPECT_EQ(bench::fits(makeConfig(1, 1'000, 262'144), reason), BENCH_API == 3);
+    EXPECT_EQ(bench::fits(makeConfig(1, 1'000, 262'144), reason), BENCH_API >= 3);
 }
 
 TEST(Fits, WindowNotAPowerOfTwo_IsRefused) {
@@ -319,7 +319,7 @@ TEST(Info, MainLibrary_ReportsApi3WithAllCapabilities) {
 
     ASSERT_NE(info, nullptr);
     EXPECT_EQ(info->abi, static_cast<std::uint32_t>(BENCH_ABI_VERSION));
-    EXPECT_EQ(std::string(info->api), "3");
+    EXPECT_EQ(std::string(info->api), "4");
     EXPECT_EQ(info->max_window, 262'144u);
     EXPECT_EQ(info->caps & (BENCH_CAP_OWNERS | BENCH_CAP_DEPTH | BENCH_CAP_WINDOW),
             static_cast<std::uint32_t>(BENCH_CAP_OWNERS | BENCH_CAP_DEPTH | BENCH_CAP_WINDOW));

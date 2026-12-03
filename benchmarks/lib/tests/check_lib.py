@@ -21,8 +21,8 @@ API_BY_TAG = {
     "v2.2.1": "2",
     "v2.3.0": "3",
     "v2.3.1": "3",
-    "main": "3",
-    "main-labels": "3",
+    "main": "4",
+    "main-labels": "4",
 }
 
 LIMITED_BAND = {"v2.2.0", "v2.2.1"}
@@ -75,11 +75,11 @@ def check(path):
             problems.append("depth capability is wrong")
         if bool(caps & CAP_OWNERS) != (name != "v1.0.0"):
             problems.append("owners capability is wrong")
-        if bool(caps & CAP_WINDOW) != (api == "3"):
+        if bool(caps & CAP_WINDOW) != (api in ("3", "4")):
             problems.append("window capability is wrong")
         if bool(caps & CAP_LABELS) != (name == "main-labels"):
             problems.append("labels capability is wrong")
-        if info.max_window != (262144 if api == "3" else 0):
+        if info.max_window != (262144 if api in ("3", "4") else 0):
             problems.append(f"max_window is {info.max_window}")
 
     return problems

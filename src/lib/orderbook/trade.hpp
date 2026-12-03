@@ -25,6 +25,7 @@ struct OrderResult {
     std::vector<OrderID> selfTradeCancelledIDs;
     OrderState state {OrderState::newOrder};
     CancelReason cancelReason {CancelReason::none};
+    RejectReason rejectReason {RejectReason::none};
 };
 
 void printTrade(const Trade& trade);

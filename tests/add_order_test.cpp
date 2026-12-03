@@ -126,26 +126,26 @@ TEST_P(AddOrderTest, LevelQueries_AskedForTheOtherSide_ReturnZero) {
 // --------------------------
 // Rejected
 // --------------------------
-TEST_P(AddOrderTest, QuantityOfZero_ThrowsAndLeavesNoTrace) {
+TEST_P(AddOrderTest, QuantityOfZero_IsRejectedAndLeavesNoTrace) {
     rest(side_, 100, 10);
     rest(other_, 101, 10);
     Snapshot before = snapshotOf(book_);
 
     for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
-        expectInvalidArgument([&] { add(type, side_, 101, 0); }, "quantity must be greater than zero");
+        expectOrderRejected(add(type, side_, 101, 0), RejectReason::zeroQuantity);
 
     EXPECT_EQ(snapshotOf(book_), before);
     EXPECT_EQ(rest(side_, 99, 10), 3u);
 }
 
-TEST_P(AddOrderTest, IllegalPrice_ThrowsAndLeavesNoTrace) {
+TEST_P(AddOrderTest, IllegalPrice_IsRejectedAndLeavesNoTrace) {
     rest(side_, 100, 10);
     rest(other_, 101, 10);
     Snapshot before = snapshotOf(book_);
 
     for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK}) {
         for (Price price : {0, -1, 100'001})
-            expectInvalidArgument([&] { add(type, side_, price, 10); }, priceError(book_, at(price)));
+            expectOrderRejected(add(type, side_, price, 10), rejectionFor(book_, at(price)));
     }
 
     EXPECT_EQ(snapshotOf(book_), before);

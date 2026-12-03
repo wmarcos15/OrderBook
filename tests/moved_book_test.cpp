@@ -132,10 +132,10 @@ TYPED_TEST(MovedBookTest, Source_LegalPriceAndZeroQuantity_ThrowsLogicError) {
     expectLogicErrorOnly([&] { this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, LEGAL_PRICE, 0); });
 }
 
-TYPED_TEST(MovedBookTest, Source_IllegalPriceOrQuantity_StillThrowsInvalidArgument) {
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 0, 10), std::invalid_argument);
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, -1, 10), std::invalid_argument);
-    EXPECT_THROW(this->source_.addMarketOrder(BUYER, Side::buy, 0), std::invalid_argument);
+TYPED_TEST(MovedBookTest, Source_IllegalPriceOrQuantity_IsRejected) {
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 0, 10), RejectReason::priceBelowMinimum);
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, -1, 10), RejectReason::priceBelowMinimum);
+    expectOrderRejected(this->source_.addMarketOrder(BUYER, Side::buy, 0), RejectReason::zeroQuantity);
 }
 
 TYPED_TEST(MovedBookTest, Source_MarketOrder_ThrowsLogicError) {
@@ -259,8 +259,8 @@ TEST(MovedBookConfigTest, OntoABookWithAnotherBand_TakesTheBandOfTheSource) {
     EXPECT_EQ(target.getBookConfig().maxPrice, 200);
     EXPECT_EQ(levelsOf(target, Side::buy), (Levels {{15, 10, 1}}));
     EXPECT_EQ(target.getBestAsk(), nullptr);
-    EXPECT_THROW(target.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), std::invalid_argument);
-    EXPECT_THROW(target.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), std::invalid_argument);
+    expectOrderRejected(target.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), RejectReason::priceOffTick);
+    expectOrderRejected(target.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), RejectReason::priceAboveMaximum);
 }
 
 // --------------------------
@@ -294,8 +294,8 @@ TYPED_TEST(MovedBookTest, FreshBookAssigned_WorksAndLeavesTheTargetAlone) {
 TYPED_TEST(MovedBookTest, FreshBookAssigned_WithAnotherConfig_UsesTheNewBand) {
     this->source_ = OrderBook(BookConfig {5, 10, 200});
 
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), std::invalid_argument);
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), std::invalid_argument);
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), RejectReason::priceOffTick);
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), RejectReason::priceAboveMaximum);
     this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 15, 10);
     EXPECT_EQ(this->source_.getLevelQuantity(Side::buy, 15), 10u);
     EXPECT_EQ(this->source_.getBookConfig().tickSize, 5);

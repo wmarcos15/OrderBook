@@ -199,9 +199,9 @@ private:
         // Above the band, unless that would overflow
         bool canGoAbove = config_.book.maxPrice <= std::numeric_limits<Price>::max() - config_.book.tickSize;
         Price price = (chance(50) && canGoAbove) ? config_.book.maxPrice + config_.book.tickSize : 0;
-        ASSERT_THROW(book_.addOrder(1, OrderType::GTC, pickSide(), price, 1), std::invalid_argument);
-        ASSERT_THROW(book_.addOrder(1, OrderType::GTC, pickSide(), config_.book.minPrice, 0), std::invalid_argument);
-        ASSERT_THROW(book_.addMarketOrder(1, pickSide(), 0), std::invalid_argument);
+        expectOrderRejected(book_.addOrder(1, OrderType::GTC, pickSide(), price, 1), rejectionFor(book_, price));
+        expectOrderRejected(book_.addOrder(1, OrderType::GTC, pickSide(), config_.book.minPrice, 0), RejectReason::zeroQuantity);
+        expectOrderRejected(book_.addMarketOrder(1, pickSide(), 0), RejectReason::zeroQuantity);
 
         if (!reference_.orders().empty()) {
             OrderID id = reference_.orders().front().id;

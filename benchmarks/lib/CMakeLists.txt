@@ -25,7 +25,7 @@ function(add_bench_lib target name flags)
 
     target_compile_definitions(${target}
         PRIVATE
-        BENCH_API=3
+        BENCH_API=4
         BENCH_LIB_NAME="${name}"
         BENCH_LIB_COMMIT="working-tree"
         BENCH_LIB_FLAGS="${flags}"
@@ -54,7 +54,7 @@ target_include_directories(bench_lib_tests PRIVATE
 
 target_compile_definitions(bench_lib_tests
     PRIVATE
-    BENCH_API=3
+    BENCH_API=4
     BENCH_LIB_NAME="main"
     BENCH_LIB_COMMIT="working-tree"
     BENCH_LIB_FLAGS=""
@@ -84,7 +84,7 @@ target_include_directories(bench_lib_labels_tests PRIVATE
 
 target_compile_definitions(bench_lib_labels_tests
     PRIVATE
-    BENCH_API=3
+    BENCH_API=4
     BENCH_LIB_NAME="main-labels"
     BENCH_LIB_COMMIT="working-tree"
     BENCH_LIB_FLAGS=""

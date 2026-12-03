@@ -1,5 +1,6 @@
 #pragma once
 #include "orderbook/orderbook.hpp"
+#include "orderbook/trade.hpp"
 #include "orderbook/types.hpp"
 
 #include <gtest/gtest.h>
@@ -41,6 +42,27 @@ inline std::string priceError(const OrderBook& book, Price price) {
     if (price < config.minPrice) return "price below minimum";
     if (price > config.maxPrice) return "price above maximum";
     return "price not on tick";
+}
+
+inline RejectReason rejectionFor(const OrderBook& book, Price price) {
+    const BookConfig& config = book.getBookConfig();
+
+    if (price < config.minPrice) return RejectReason::priceBelowMinimum;
+    if (price > config.maxPrice) return RejectReason::priceAboveMaximum;
+    return RejectReason::priceOffTick;
+}
+
+// Also checks that it used no ID and reports nothing else
+inline void expectOrderRejected(const OrderResult& result, RejectReason reason) {
+    EXPECT_EQ(result.orderID, 0u);
+    EXPECT_EQ(result.state, OrderState::rejected);
+    EXPECT_EQ(result.rejectReason, reason);
+    EXPECT_EQ(result.cancelReason, CancelReason::none);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 0u);
+    EXPECT_EQ(result.replacedOrderID, 0u);
+    EXPECT_TRUE(result.trades.empty());
+    EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
 }
 
 constexpr Side otherSide(Side side) {

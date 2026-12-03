@@ -29,7 +29,8 @@ enum class OrderState {
     newOrder,
     partiallyFilled,
     filled,
-    cancelled
+    cancelled,
+    rejected
 };
 
 enum class CancelReason {
@@ -40,6 +41,15 @@ enum class CancelReason {
     requested,
     expired,
     replaced
+};
+
+enum class RejectReason {
+    none,
+    priceBelowMinimum,
+    priceAboveMaximum,
+    priceOffTick,
+    zeroQuantity,
+    unknownOrder
 };
 
 } // namespace orderbook

@@ -48,7 +48,12 @@ private:
     // Runs before the levels are built
     static BookConfig validated(BookConfig config);
 
+    // Throws logic_error if the price is legal, which means the book has been moved from
+    RejectReason rejectionOf(Price price) const;
+
     [[noreturn]] void rejectPrice(Price price) const;
+
+    static OrderResult rejected(RejectReason reason);
 
     inline bool isLegal(Price price) const;
     inline void requireLegal(Price price) const;

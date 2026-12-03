@@ -15,9 +15,10 @@
 #include <vector>
 
 // BENCH_API says which generation of the engine this library is built against:
-// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0, v2.3.1 and main (price window)
+// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0 and v2.3.1 (price window),
+// 4 = main (rejects bad adds instead of throwing)
 #ifndef BENCH_API
-#error "BENCH_API must be 1, 2 or 3"
+#error "BENCH_API must be 1, 2, 3 or 4"
 #endif
 
 namespace bench {
@@ -33,7 +34,7 @@ using EngineType = orderbook::OrderType;
 #endif
 
 constexpr std::uint32_t DEFAULT_WINDOW = 65'536;
-#if BENCH_API == 3
+#if BENCH_API >= 3
 constexpr std::uint32_t MAX_WINDOW     = 262'144; // 2^18: the largest window the engine questions use, about 10 MB a book
 #else
 constexpr std::uint32_t MAX_WINDOW     = 65'536;
@@ -143,7 +144,7 @@ private:
         engine.tickSize = config.tick;
         engine.minPrice = config.min_price;
         engine.maxPrice = config.max_price;
-#if BENCH_API == 3
+#if BENCH_API >= 3
         engine.windowSize = config.window;
 #endif
         return EngineBook(engine);
@@ -152,6 +153,10 @@ private:
 
     template<typename Result>
     static AddResult summarise(const Result& result) {
+#if BENCH_API >= 4
+        // The harness reports a bad order as an engine error, as the older tags throw
+        if (result.state == orderbook::OrderState::rejected) throw std::invalid_argument("order rejected");
+#endif
         AddResult out;
         out.id = result.orderID;
         out.trades = static_cast<std::uint32_t>(result.trades.size());

@@ -141,16 +141,26 @@ void OrderBook::setSelfTradePolicy(OwnerID ownerID, SelfTradePolicy policy) {
     policies_[ownerID] = policy;
 }
 
-void OrderBook::rejectPrice(Price price) const {
-    if (price < config_.minPrice)
-        throw std::invalid_argument("price below minimum");
-    if (price > config_.maxPrice)
-        throw std::invalid_argument("price above maximum");
-    if (price % config_.tickSize != 0)
-        throw std::invalid_argument("price not on tick");
+RejectReason OrderBook::rejectionOf(Price price) const {
+    if (price < config_.minPrice) return RejectReason::priceBelowMinimum;
+    if (price > config_.maxPrice) return RejectReason::priceAboveMaximum;
+    if (price % config_.tickSize != 0) return RejectReason::priceOffTick;
 
     // A moved-from book has no levels
     throw std::logic_error("the book has been moved from");
+}
+
+void OrderBook::rejectPrice(Price price) const {
+    RejectReason reason = rejectionOf(price);
+    if (reason == RejectReason::priceBelowMinimum)
+        throw std::invalid_argument("price below minimum");
+    if (reason == RejectReason::priceAboveMaximum)
+        throw std::invalid_argument("price above maximum");
+    throw std::invalid_argument("price not on tick");
+}
+
+OrderResult OrderBook::rejected(RejectReason reason) {
+    return {.orderID = 0, .state = OrderState::rejected, .rejectReason = reason};
 }
 
 // In this order, so that the comparisons cannot overflow
@@ -206,9 +216,8 @@ bool OrderBook::canFullyFill(const Order& order, Price limit, OrderResult& resul
 }
 
 OrderResult OrderBook::addOrder(OwnerID owner, OrderType type, Side side, Price price, Quantity qty) {
-    requireLegal(price);
-    if (qty == 0)
-        throw std::invalid_argument("quantity must be greater than zero");
+    if (!isLegal(price) || !levels_.hasSlots()) return rejected(rejectionOf(price));
+    if (qty == 0) return rejected(RejectReason::zeroQuantity);
 
     return addAt(owner, type, side, price, qty);
 }
@@ -254,12 +263,11 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
 }
 
 OrderResult OrderBook::addMarketOrder(OwnerID owner, Side side, Quantity qty) {
-    if (qty == 0)
-        throw std::invalid_argument("quantity must be greater than zero");
+    if (qty == 0) return rejected(RejectReason::zeroQuantity);
 
     // An IOC never rests, so the band edge works as the worst price
     Price price = (side == Side::buy) ? config_.maxPrice : config_.minPrice;
-    requireLegal(price);
+    if (!isLegal(price) || !levels_.hasSlots()) return rejected(rejectionOf(price));
     return addAt(owner, OrderType::IOC, side, price, qty);
 }
 

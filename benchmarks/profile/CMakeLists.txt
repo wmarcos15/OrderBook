@@ -18,7 +18,7 @@ target_include_directories(orderbook_profile PRIVATE
 
 target_compile_definitions(orderbook_profile
     PRIVATE
-    BENCH_API=3
+    BENCH_API=4
     BENCH_LIB_NAME="profile"
     BENCH_LIB_COMMIT="working-tree"
     BENCH_LIB_FLAGS=""

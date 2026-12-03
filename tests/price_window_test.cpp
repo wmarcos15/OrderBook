@@ -103,14 +103,14 @@ TEST(DefaultBandTest, MarketSell_BidsAcrossTheWholeRange_SweepsThemInPriceOrder)
     expectEmptyBook(book);
 }
 
-TEST(DefaultBandTest, TickOfFive_HighestPriceOnTheTick_RestsAndTheLargestPriceThrows) {
+TEST(DefaultBandTest, TickOfFive_HighestPriceOnTheTick_RestsAndTheLargestPriceIsRejected) {
     OrderBook book {BookConfig {.tickSize = 5, .minPrice = 5}};
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 2'147'483'645, 2);
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 5, 2);
     Snapshot before = snapshotOf(book);
 
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, MAX_PRICE, 1), std::invalid_argument);
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, 2'147'483'644, 1), std::invalid_argument);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, MAX_PRICE, 1), RejectReason::priceAboveMaximum);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, 2'147'483'644, 1), RejectReason::priceOffTick);
 
     EXPECT_EQ(snapshotOf(book), before);
     OrderResult result = book.addMarketOrder(SELLER, Side::sell, 4);
@@ -520,7 +520,7 @@ TEST_P(NarrowBandTest, PricesPastTheBandInsideTheWindow_AreRejected) {
     Snapshot before = snapshotOf(book_);
 
     for (Price price : {31, 41, 9})
-        EXPECT_THROW(add(OrderType::GTC, side_, price, 1), std::invalid_argument);
+        expectOrderRejected(add(OrderType::GTC, side_, price, 1), rejectionFor(book_, at(price)));
 
     EXPECT_EQ(snapshotOf(book_), before);
     EXPECT_EQ(book_.getLevelQuantity(side_, at(31)), 0u);
@@ -600,13 +600,13 @@ TEST_F(WholeRangeWindowTest, NextToTheLowestPrice_BothEndsOfTheBookWork) {
     EXPECT_EQ(levelsOf(book_, Side::sell), (Levels {{MAX_PRICE - 1, 3, 1}}));
 }
 
-TEST(TickWindowTest, FarPrices_OnTheTick_RestAndOffTheTickThrow) {
+TEST(TickWindowTest, FarPrices_OnTheTick_RestAndOffTheTickAreRejected) {
     OrderBook book {BookConfig {10, 10, 1'000'000, SelfTradePolicy::cancelNewest, 64}};
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 500'000, 5);
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 100'000, 6);
     Snapshot before = snapshotOf(book);
 
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, 100'005, 1), std::invalid_argument);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, 100'005, 1), RejectReason::priceOffTick);
 
     EXPECT_EQ(snapshotOf(book), before);
     EXPECT_EQ(levelsOf(book, Side::buy), (Levels {{500'000, 5, 1}, {100'000, 6, 1}}));
