@@ -280,6 +280,18 @@ TEST_P(PriceWindowTest, Modify_QuantityDownOfAFarOrder_KeepsTheID) {
     expectLevel(side_, MARKET - FAR, 9, 2);
 }
 
+TEST_P(PriceWindowTest, Modify_PartiallyFilledFarOrderShrunk_StartMinusRemainingIsWhatTraded) {
+    OrderID id = rest(side_, MARKET - FAR, 10);
+    rest(side_, MARKET - FAR, 5);
+    add(OrderType::IOC, other_, MARKET - FAR, 3);
+
+    book_.modifyOrder(id, at(MARKET - FAR), 4);
+
+    EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 4u);
+    EXPECT_EQ(book_.getOrder(id)->getStartQuantity(), 7u);
+    expectLevel(side_, MARKET - FAR, 9, 2);
+}
+
 // --------------------------
 // One side emptied from its best
 // --------------------------

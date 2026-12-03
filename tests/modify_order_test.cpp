@@ -161,6 +161,60 @@ TEST_P(ModifyOrderTest, PartiallyFilledQuantityBetweenRemainingAndStart_GetsANew
     expectLevel(side_, 98, 90, 2);
 }
 
+TEST_P(ModifyOrderTest, PartiallyFilledThenShrunk_StartMinusRemainingIsWhatTraded) {
+    OrderID id = rest(side_, 98, 250);
+    add(OrderType::IOC, other_, 98, 50);
+
+    modify(id, 98, 100);
+
+    const Order* order = book_.getOrder(id);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->getRemainingQuantity(), 100u);
+    EXPECT_EQ(order->getStartQuantity(), 150u);
+    EXPECT_EQ(order->getStartQuantity() - order->getRemainingQuantity(), 50u);
+    expectLevel(side_, 98, 100, 1);
+}
+
+TEST_P(ModifyOrderTest, PartiallyFilledThenShrunkTwice_StartMinusRemainingStaysWhatTraded) {
+    OrderID id = rest(side_, 98, 250);
+    add(OrderType::IOC, other_, 98, 50);
+
+    modify(id, 98, 150);
+    modify(id, 98, 100);
+
+    const Order* order = book_.getOrder(id);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->getRemainingQuantity(), 100u);
+    EXPECT_EQ(order->getStartQuantity(), 150u);
+    expectLevel(side_, 98, 100, 1);
+}
+
+TEST_P(ModifyOrderTest, PartiallyFilledThenShrunkToOne_StartMinusRemainingStaysWhatTraded) {
+    OrderID id = rest(side_, 98, 250);
+    add(OrderType::IOC, other_, 98, 50);
+
+    modify(id, 98, 1);
+
+    const Order* order = book_.getOrder(id);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->getRemainingQuantity(), 1u);
+    EXPECT_EQ(order->getStartQuantity(), 51u);
+    expectLevel(side_, 98, 1, 1);
+}
+
+TEST_P(ModifyOrderTest, Shrunk_KeepsItsPlaceInTheQueueAndTheLevelCount) {
+    OrderID id = rest(side_, 98, 250);
+    OrderID behind = rest(side_, 98, 75);
+
+    modify(id, 98, 100);
+
+    expectLevel(side_, 98, 175, 2);
+    add(OrderType::IOC, other_, 98, 100);
+    EXPECT_EQ(book_.getOrder(id), nullptr);
+    expectBest(side_, behind);
+    expectLevel(side_, 98, 75, 1);
+}
+
 // --------------------------
 // Quantity up
 // --------------------------
