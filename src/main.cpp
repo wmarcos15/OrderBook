@@ -56,6 +56,6 @@ int main() {
     ownBid = book.addOrder(ALICE, OrderType::GTC, Side::buy, 10'001, 75);
     std::cout << "Alice sends BUY #" << ownBid.orderID << " again (cancelOldest)\n"
         << "Trades: " << ownBid.trades.size()
-        << " | cancelled SELL #" << ownBid.cancelledOrders.front()
+        << " | cancelled SELL #" << ownBid.selfTradeCancelledIDs.front()
         << " | BUY rests with " << book.getBestBid()->getRemainingQuantity() << " units\n";
 }

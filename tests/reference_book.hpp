@@ -20,6 +20,7 @@ struct ReferenceOrder {
     Side side;
     Price price;
     Quantity quantity;
+    Quantity traded {0};
 };
 
 // The rules of the book written the plain way, to compare the engine with: a
@@ -39,62 +40,74 @@ private:
                             [&](const ReferenceOrder& order) { return order.id == id; });
     }
 
-    // Trades what it can and returns what is left
-    Quantity match(const ReferenceOrder& incoming, OrderResult& result) {
-        Quantity remaining = incoming.quantity;
+    static void describe(OrderResult& result, const ReferenceOrder& order, bool rests) {
+        result.filledQuantity = order.traded;
+        result.restingQuantity = rests ? order.quantity : 0;
+
+        if (result.cancelReason != CancelReason::none) result.state = OrderState::cancelled;
+        else if (order.quantity == 0) result.state = OrderState::filled;
+        else if (order.traded > 0) result.state = OrderState::partiallyFilled;
+        else result.state = OrderState::newOrder;
+    }
+
+    // Trades what it can and returns the order with what is left
+    ReferenceOrder match(ReferenceOrder incoming, OrderResult& result) {
         Side opposite = otherSide(incoming.side);
 
-        while (remaining > 0) {
+        while (incoming.quantity > 0) {
             const ReferenceOrder* resting = best(opposite);
             if (resting == nullptr || isBetter(incoming.side, resting->price, incoming.price)) break;
 
             auto it = locate(resting->id);
             if (it->owner == incoming.owner) {
                 if (getPolicy(incoming.owner) == SelfTradePolicy::cancelNewest) {
-                    result.status = OrderStatus::selfTradeCancelledNewest;
+                    result.cancelReason = CancelReason::selfTrade;
                     break;
                 }
-                result.status = OrderStatus::selfTradeCancelledOldest;
-                result.cancelledOrders.push_back(it->id);
+                result.selfTradeCancelledIDs.push_back(it->id);
                 orders_.erase(it);
                 continue;
             }
 
-            Quantity quantity = std::min(remaining, it->quantity);
+            Quantity quantity = std::min(incoming.quantity, it->quantity);
             const ReferenceOrder& bid = (incoming.side == Side::buy) ? incoming : *it;
             const ReferenceOrder& ask = (incoming.side == Side::buy) ? *it : incoming;
             result.trades.push_back({bid.id, ask.id, it->price, quantity, bid.owner, ask.owner});
 
-            remaining -= quantity;
+            incoming.quantity -= quantity;
+            incoming.traded += quantity;
             it->quantity -= quantity;
+            it->traded += quantity;
             if (it->quantity == 0) orders_.erase(it);
         }
 
-        return remaining;
+        return incoming;
     }
 
 public:
     OrderResult add(OwnerID owner, OrderType type, Side side, Price price, Quantity quantity) {
         ReferenceOrder incoming {nextID_++, owner, side, price, quantity};
-        OrderResult result {incoming.id, {}};
+        OrderResult result {.orderID = incoming.id};
 
         if (type == OrderType::FOK) {
             ReferenceBook trial = *this;
-            OrderResult trialResult {incoming.id, {}};
-            if (trial.match(incoming, trialResult) > 0) {
-                if (trialResult.status == OrderStatus::selfTradeCancelledNewest)
-                    result.status = trialResult.status;
+            OrderResult trialResult {.orderID = incoming.id};
+            if (trial.match(incoming, trialResult).quantity > 0) {
+                result.cancelReason = (trialResult.cancelReason == CancelReason::selfTrade)
+                    ? CancelReason::selfTrade : CancelReason::fillOrKill;
+                describe(result, incoming, false);
                 return result;
             }
         }
 
-        Quantity remaining = match(incoming, result);
-        bool rests = type == OrderType::GTC && remaining > 0
-            && result.status != OrderStatus::selfTradeCancelledNewest;
-        if (rests) {
-            incoming.quantity = remaining;
-            orders_.push_back(incoming);
-        }
+        incoming = match(incoming, result);
+        bool stopped = result.cancelReason == CancelReason::selfTrade;
+        bool rests = type == OrderType::GTC && incoming.quantity > 0 && !stopped;
+        if (type == OrderType::IOC && incoming.quantity > 0 && !stopped)
+            result.cancelReason = CancelReason::unfilled;
+
+        describe(result, incoming, rests);
+        if (rests) orders_.push_back(incoming);
         return result;
     }
 
@@ -114,12 +127,18 @@ public:
 
         if (price == it->price && quantity <= it->quantity) {
             it->quantity = quantity;
-            return OrderResult {id, {}};
+
+            OrderResult result {.orderID = id};
+            describe(result, *it, true);
+            return result;
         }
 
         ReferenceOrder old = *it;
         orders_.erase(it);
-        return add(old.owner, OrderType::GTC, old.side, price, quantity);
+
+        OrderResult result = add(old.owner, OrderType::GTC, old.side, price, quantity);
+        result.replacedOrderID = id;
+        return result;
     }
 
     void setPolicy(OwnerID owner, SelfTradePolicy policy) {

@@ -35,7 +35,10 @@ TEST_P(MarketOrderTest, MoreThanThereIs_RemainderDiscarded) {
 
     ASSERT_EQ(result.trades.size(), 1u);
     expectTrade(result.trades[0], result.orderID, resting, 100, 30);
-    EXPECT_EQ(result.status, OrderStatus::ok);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::unfilled);
+    EXPECT_EQ(result.filledQuantity, 30u);
+    EXPECT_EQ(result.restingQuantity, 0u);
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectEmptyBook(book_);
 }
@@ -100,7 +103,10 @@ TEST_P(MarketOrderTest, EmptyBook_NoTradesAndConsumesAnID) {
     OrderResult result = market(50);
 
     EXPECT_TRUE(result.trades.empty());
-    EXPECT_EQ(result.status, OrderStatus::ok);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::unfilled);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 0u);
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectEmptyBook(book_);
     EXPECT_EQ(rest(side_, 100, 50), result.orderID + 1);

@@ -25,10 +25,21 @@ enum class SelfTradePolicy {
     cancelNewest
 };
 
-enum class OrderStatus {
-    ok,
-    selfTradeCancelledNewest,
-    selfTradeCancelledOldest
+enum class OrderState {
+    newOrder,
+    partiallyFilled,
+    filled,
+    cancelled
+};
+
+enum class CancelReason {
+    none,
+    unfilled,
+    fillOrKill,
+    selfTrade,
+    requested,
+    expired,
+    replaced
 };
 
 } // namespace orderbook

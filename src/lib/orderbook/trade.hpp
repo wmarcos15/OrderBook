@@ -18,9 +18,13 @@ using Trades = std::vector<Trade>;
 
 struct OrderResult {
     OrderID orderID;
-    Trades  trades;
-    OrderStatus status {OrderStatus::ok};
-    std::vector<OrderID> cancelledOrders = {};
+    Quantity filledQuantity {0};
+    Quantity restingQuantity {0};
+    OrderID replacedOrderID {0};
+    Trades trades;
+    std::vector<OrderID> selfTradeCancelledIDs;
+    OrderState state {OrderState::newOrder};
+    CancelReason cancelReason {CancelReason::none};
 };
 
 void printTrade(const Trade& trade);

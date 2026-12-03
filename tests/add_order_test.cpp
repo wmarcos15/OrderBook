@@ -20,8 +20,11 @@ TEST_P(AddOrderTest, EmptyBook_RestsAsTheBestOfItsSide) {
     OrderResult result = add(OrderType::GTC, side_, 100, 250);
 
     EXPECT_TRUE(result.trades.empty());
-    EXPECT_EQ(result.status, OrderStatus::ok);
-    EXPECT_TRUE(result.cancelledOrders.empty());
+    EXPECT_EQ(result.state, OrderState::newOrder);
+    EXPECT_EQ(result.cancelReason, CancelReason::none);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 250u);
+    EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
     EXPECT_FALSE(book_.empty());
     EXPECT_EQ(book_.size(), 1u);
     expectBest(side_, result.orderID);

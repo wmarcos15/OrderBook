@@ -173,12 +173,11 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
 
     if (resting->order.getOwnerID() == incoming.getOwnerID()) {
         if (getSelfTradePolicy(incoming.getOwnerID()) == SelfTradePolicy::cancelNewest) {
-            result.status = OrderStatus::selfTradeCancelledNewest;
+            result.cancelReason = CancelReason::selfTrade;
             return false;
         }
 
-        result.cancelledOrders.push_back(resting->order.getID());   // first: it can throw
-        result.status = OrderStatus::selfTradeCancelledOldest;
+        result.selfTradeCancelledIDs.push_back(resting->order.getID());   // first: it can throw
         removeNode(resting);
         return true;
     }
@@ -214,24 +213,43 @@ OrderResult OrderBook::addOrder(OwnerID owner, OrderType type, Side side, Price 
     return addAt(owner, type, side, price, qty);
 }
 
+void OrderBook::finish(OrderResult& result, const Order& order, bool rests) {
+    result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
+    result.restingQuantity = rests ? order.getRemainingQuantity() : 0;
+
+    if (result.cancelReason != CancelReason::none) result.state = OrderState::cancelled;
+    else if (order.isFilled()) result.state = OrderState::filled;
+    else if (result.filledQuantity > 0) result.state = OrderState::partiallyFilled;
+    else result.state = OrderState::newOrder;
+}
+
 OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty) {
     OrderID id = nextID_++;
     Order incoming(id, owner, type, side, price, qty);
 
-    OrderResult result {id, {}};
+    OrderResult result {.orderID = id};
 
-    if (type == OrderType::FOK && !canFullyFill(incoming, price, result))
+    if (type == OrderType::FOK && !canFullyFill(incoming, price, result)) {
+        finish(result, incoming, false);
         return result;
+    }
 
-    if (!match(incoming, price, result))
+    if (!match(incoming, price, result)) {
+        finish(result, incoming, false);
         return result;
+    }
 
-    if (type == OrderType::IOC && !incoming.isFilled())
+    if (type == OrderType::IOC && !incoming.isFilled()) {
+        result.cancelReason = CancelReason::unfilled;
+        finish(result, incoming, false);
         return result;
+    }
 
     // Only now: an order that never rests allocates nothing
-    if (!incoming.isFilled()) rest(incoming);
+    bool rests = !incoming.isFilled();
+    if (rests) rest(incoming);
 
+    finish(result, incoming, rests);
     return result;
 }
 
@@ -301,30 +319,40 @@ std::optional<OrderResult> OrderBook::modifyOrder(OrderID orderID, Price newPric
         throw std::invalid_argument("quantity must be greater than zero");
 
 
-    if (newPrice == oldPrice && newQty == oldQty)
-        return OrderResult({orderID, {}});
+    if (newPrice == oldPrice && newQty == oldQty) {
+        OrderResult result {.orderID = orderID};
+        finish(result, node->order, true);
+        return result;
+    }
 
     // Friendly
     if (newPrice == oldPrice && newQty < oldQty) {
         levels_.reduce(node, oldQty - newQty);
-        return OrderResult({orderID, {}});
+
+        OrderResult result {.orderID = orderID};
+        finish(result, node->order, true);
+        return result;
     }
 
     // Unfriendly
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
-    OrderResult result {incoming.getID(), {}};
+    OrderResult result {.orderID = incoming.getID(), .replacedOrderID = orderID};
+    bool rests {false};
 
     // Matching only touches the other side, so the original can stay until nothing can throw
     try {
-        if (match(incoming, newPrice, result) && !incoming.isFilled())
+        if (match(incoming, newPrice, result) && !incoming.isFilled()) {
             rest(incoming);
+            rests = true;
+        }
     } catch (...) {
         // It can only stay if it has not been replaced in part
-        if (!result.trades.empty() || !result.cancelledOrders.empty()) removeNode(node);
+        if (!result.trades.empty() || !result.selfTradeCancelledIDs.empty()) removeNode(node);
         throw;
     }
 
     removeNode(node);
+    finish(result, incoming, rests);
     return result;
 }
 

@@ -438,7 +438,7 @@ TEST_P(NextBestTest, BestCancelledAsASelfTrade) {
 
     checkNextBest([&](OrderID id, Price price) {
         OrderResult result = book_.addOrder(ownerOf(side_), OrderType::IOC, other_, at(price), 10);
-        EXPECT_EQ(result.cancelledOrders, (IDs {id}));
+        EXPECT_EQ(result.selfTradeCancelledIDs, (IDs {id}));
     });
 }
 

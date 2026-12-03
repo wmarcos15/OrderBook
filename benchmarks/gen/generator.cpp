@@ -1052,7 +1052,7 @@ bool verifyReplay(const std::string& path, std::string& problem) {
     auto apply = [&](const bench_record& record, std::uint64_t index, bool timed) {
         bool sell = (record.flags & BENCH_FLAG_SELL) != 0;
         Side side = sell ? Side::sell : Side::buy;
-        orderbook::OrderResult result {0, {}};
+        orderbook::OrderResult result {.orderID = 0};
         Quantity filled {0};
 
         switch (record.op) {

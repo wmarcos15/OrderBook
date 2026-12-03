@@ -61,6 +61,9 @@ private:
 
     OrderResult addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty);
 
+    // A cancel reason already set makes it cancelled
+    static void finish(OrderResult& result, const Order& order, bool rests);
+
     inline bool match(Order& incoming, Price limit, OrderResult& result);
     bool matchTop(Order& incoming, const detail::PriceLevels::Cursor& best, OrderResult& result);
     bool canFullyFill(const Order& order, Price limit, OrderResult& result) const;
@@ -112,13 +115,15 @@ private:
                 const Order& resting = node->order;
                 if (resting.getOwnerID() == owner) {
                     if (!stopAtOwn) continue;
-                    result.status = OrderStatus::selfTradeCancelledNewest;
+                    result.cancelReason = CancelReason::selfTrade;
                     return false;
                 }
                 if (resting.getRemainingQuantity() >= qty) return true;
                 qty -= resting.getRemainingQuantity();
             }
         }
+
+        result.cancelReason = CancelReason::fillOrKill;
         return false;
     }
 

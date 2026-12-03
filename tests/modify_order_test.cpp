@@ -43,7 +43,10 @@ TEST_P(ModifyOrderTest, SamePriceAndQuantity_NothingChanges) {
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->orderID, id);
     EXPECT_TRUE(result->trades.empty());
-    EXPECT_EQ(result->status, OrderStatus::ok);
+    EXPECT_EQ(result->state, OrderState::newOrder);
+    EXPECT_EQ(result->filledQuantity, 0u);
+    EXPECT_EQ(result->restingQuantity, 250u);
+    EXPECT_EQ(result->replacedOrderID, 0u);
     EXPECT_EQ(snapshotOf(book_), before);
     expectBest(side_, id);
 }
@@ -95,7 +98,10 @@ TEST_P(ModifyOrderTest, QuantityDown_KeepsTheID) {
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->orderID, id);
     EXPECT_TRUE(result->trades.empty());
-    EXPECT_EQ(result->status, OrderStatus::ok);
+    EXPECT_EQ(result->state, OrderState::newOrder);
+    EXPECT_EQ(result->filledQuantity, 0u);
+    EXPECT_EQ(result->restingQuantity, 100u);
+    EXPECT_EQ(result->replacedOrderID, 0u);
     EXPECT_EQ(book_.size(), 1u);
 }
 

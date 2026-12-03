@@ -125,8 +125,12 @@ private:
 
     void compare(const OrderResult& actual, const OrderResult& expected) {
         ASSERT_EQ(actual.orderID, expected.orderID);
-        ASSERT_EQ(actual.status, expected.status);
-        ASSERT_EQ(actual.cancelledOrders, expected.cancelledOrders);
+        ASSERT_EQ(actual.state, expected.state);
+        ASSERT_EQ(actual.cancelReason, expected.cancelReason);
+        ASSERT_EQ(actual.filledQuantity, expected.filledQuantity);
+        ASSERT_EQ(actual.restingQuantity, expected.restingQuantity);
+        ASSERT_EQ(actual.replacedOrderID, expected.replacedOrderID);
+        ASSERT_EQ(actual.selfTradeCancelledIDs, expected.selfTradeCancelledIDs);
         ASSERT_EQ(actual.trades.size(), expected.trades.size());
         for (std::size_t i {0}; i < expected.trades.size(); ++i) {
             const Trade& a = actual.trades[i];
@@ -140,8 +144,8 @@ private:
         }
 
         counts_.trades += expected.trades.size();
-        if (expected.status == OrderStatus::selfTradeCancelledNewest) ++counts_.cancelledNewest;
-        if (expected.status == OrderStatus::selfTradeCancelledOldest) ++counts_.cancelledOldest;
+        if (expected.cancelReason == CancelReason::selfTrade) ++counts_.cancelledNewest;
+        if (!expected.selfTradeCancelledIDs.empty()) ++counts_.cancelledOldest;
     }
 
     void addOrder() {
