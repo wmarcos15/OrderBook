@@ -1,0 +1,86 @@
+{
+  "name": "feed",
+  "specs": [
+    "v2.3.1",
+    "v3=v3",
+    "status=.",
+    "status-feed=.:feed"
+  ],
+  "libs": [
+    "v2.3.1",
+    "v3",
+    "status",
+    "status-feed"
+  ],
+  "rounds": 6,
+  "seed": 1,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda",
+      "file": "itch-2025-nvda.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency"
+      ]
+    },
+    {
+      "name": "itch-2025-qqq",
+      "file": "itch-2025-qqq.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency"
+      ]
+    },
+    {
+      "name": "cb-2026-11-01-btc",
+      "file": "cb-2026-11-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency"
+      ]
+    },
+    {
+      "name": "scn-typical",
+      "scenario": "all@typical",
+      "background": "bg-typical.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "ops_per_sample": 100000,
+      "samples": 2
+    },
+    {
+      "name": "scn-large",
+      "scenario": "all@large",
+      "background": "bg-large.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "ops_per_sample": 100000,
+      "samples": 2
+    }
+  ],
+  "compare": [
+    [
+      "v2.3.1",
+      "v3"
+    ],
+    [
+      "v3",
+      "status"
+    ],
+    [
+      "status",
+      "status-feed"
+    ],
+    [
+      "v2.3.1",
+      "status-feed"
+    ]
+  ]
+}
