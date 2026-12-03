@@ -124,6 +124,10 @@ std::vector<LevelView> OrderBook::getDepth(Side side, std::size_t levels) const 
     return depthOf<Side::sell>(levels);
 }
 
+BookSnapshot OrderBook::getSnapshot() const {
+    return {sequence_, ordersOf<Side::buy>(), ordersOf<Side::sell>()};
+}
+
 const Order* OrderBook::getOrder(OrderID id) const {
     const detail::OrderNode* node = orders_.find(id);
     if (node == nullptr) return nullptr;

@@ -156,6 +156,23 @@ private:
         return depth;
     }
 
+    // In the order a consumer replays them
+    template<Side side>
+    std::vector<Added> ordersOf() const {
+        std::vector<Added> orders;
+
+        for (detail::PriceLevels::Cursor cursor = levels_.best<side>();
+             cursor.level != nullptr;
+             cursor = levels_.after<side>(cursor)) {
+
+            for (const detail::OrderNode* node = cursor.level->queue.head; node != nullptr; node = node->next) {
+                const Order& resting = node->order;
+                orders.push_back({resting.getID(), resting.getRemainingQuantity(), 0, resting.getPrice(), resting.getOwnerID(), side});
+            }
+        }
+        return orders;
+    }
+
 public:
     explicit OrderBook(BookConfig config = {});
 
@@ -173,6 +190,7 @@ public:
     Quantity getLevelQuantity(Side side, Price price) const;
     std::size_t getLevelCount(Side side, Price price) const;
     std::vector<LevelView> getDepth(Side side, std::size_t levels) const; // best level first
+    BookSnapshot getSnapshot() const;
     const BookConfig& getBookConfig() const;
     SelfTradePolicy getSelfTradePolicy(OwnerID ownerID) const;
     std::span<const BookEvent> events() const;
