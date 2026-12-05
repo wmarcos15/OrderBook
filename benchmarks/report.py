@@ -35,7 +35,7 @@ LABEL_BITS = [
     "map level created",
     "pool chunk",
     "node chunk",
-    "table page",
+    "table page or move",
     "trades >= 1",
     "trades >= 2",
 ]
