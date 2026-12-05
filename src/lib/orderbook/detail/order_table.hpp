@@ -4,6 +4,7 @@
 #include "orderbook/detail/order_queue.hpp"
 #include "orderbook/types.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cassert>
 #include <cstddef>
@@ -24,10 +25,9 @@ namespace orderbook::detail {
 
 // Finds an order by its ID without hashing: the ID says the page and the slot.
 // A page that is not the newest and has Threshold orders or fewer left hands them to an overflow map and is freed.
-// The directory drops its empty entries from the front, so a long run does not grow it.
+// The directory drops its empty entries from the front, so it starts at the oldest page in use.
 // The table owns the pages but not the orders, which live in the pool.
-template<std::size_t PageSize = ORDERBOOK_TABLE_PAGE_SIZE,
-    std::uint32_t Threshold = (PageSize == ORDERBOOK_TABLE_PAGE_SIZE) ? ORDERBOOK_TABLE_THRESHOLD : PageSize / 128>
+template<std::size_t PageSize = 4096, std::uint32_t Threshold = PageSize / 128>
 class OrderTable {
     static_assert(std::has_single_bit(PageSize), "PageSize must be a power of two");
     static_assert(Threshold < PageSize, "Threshold must be below PageSize");
@@ -42,8 +42,8 @@ private:
 
     static constexpr std::size_t MAX_FREE_PAGES = 4;
 
-    // The overflow always has room for its entries plus Threshold for every page in use,
-    // so that erase can move the last orders of a page without allocating.
+    // The overflow always has room for its entries plus Threshold for every page in use (the newest too,
+    // though only the others can move), so that erase can move the last orders of a page without allocating.
     // Only insert makes room, before it changes anything.
     // directory_[0] is the page index base_, and the first front_ entries have no page.
     std::vector<Entry> directory_;
@@ -51,7 +51,7 @@ private:
     std::size_t front_ {0};
     std::vector<Page> freePages_;
     IDMap overflow_;
-    std::size_t heldPages_ {0};
+    std::size_t pagesInUse_ {0};
 
     static std::size_t indexOf(OrderID id) noexcept {
         return id / PageSize;
@@ -61,9 +61,9 @@ private:
         return id % PageSize;
     }
 
-    // Gives the page back clean: a spare one while there is room for it, otherwise to the allocator
+    // The page must be clean. It is kept as a spare while there is room, otherwise freed
     void releasePage(Entry& entry) noexcept {
-        --heldPages_;
+        --pagesInUse_;
         if (freePages_.size() < MAX_FREE_PAGES) {
             freePages_.push_back(std::move(entry.page)); // capacity was reserved by insert
         } else {
@@ -91,6 +91,11 @@ private:
         if (index == front_) skipEmptyFront();
     }
 
+    [[gnu::noinline]] void eraseFromOverflow(OrderID id) noexcept {
+        overflow_.erase(id);
+        ORDERBOOK_COUNT(overflowHits, 1);
+    }
+
     [[gnu::noinline]] void insertWithoutPage(OrderID id, OrderNode* node) {
         if (directory_.empty()) base_ = indexOf(id);
         std::size_t index = indexOf(id) - base_;
@@ -98,28 +103,33 @@ private:
 
         // An ID below the directory, or a closed entry below the newest page, never gets a page back
         if (indexOf(id) < base_ || index + 1 < oldSize) {
-            overflow_.fit(overflow_.size() + 1 + Threshold * heldPages_);
+            overflow_.fit(overflow_.size() + 1 + Threshold * pagesInUse_);
             overflow_.insert(id, node);
             return;
         }
 
-        overflow_.fit(overflow_.size() + Threshold * (heldPages_ + 1));
+        overflow_.fit(overflow_.size() + Threshold * (pagesInUse_ + 1));
         freePages_.reserve(MAX_FREE_PAGES);
         Page page;
         if (freePages_.empty()) page = std::make_unique<OrderNode*[]>(PageSize);
+
+        // Every entry of the front is empty, so nothing is lost when it is dropped
+        std::size_t dropped = (index >= oldSize && front_ >= oldSize / 2) ? front_ : 0;
         if (index >= oldSize) {
-            // Every entry of the front is empty, so nothing is lost
-            if (front_ != 0 && front_ >= oldSize / 2) {
-                directory_.erase(directory_.begin(), directory_.begin() + front_);
-                base_ += front_;
-                index -= front_;
-                oldSize -= front_;
-                front_ = 0;
-            }
-            directory_.resize(index + 1);
+            std::size_t needed = index + 1 - dropped;
+            if (needed > directory_.capacity()) directory_.reserve(std::max(needed, 2 * directory_.capacity()));
         }
 
         // Nothing throws from here
+        if (index >= oldSize) {
+            directory_.erase(directory_.begin(), directory_.begin() + dropped);
+            base_ += dropped;
+            index -= dropped;
+            oldSize -= dropped;
+            front_ -= dropped;
+            directory_.resize(index + 1);
+        }
+
         if (page == nullptr) {
             page = std::move(freePages_.back());
             freePages_.pop_back();
@@ -129,14 +139,14 @@ private:
 
         // The old newest page is not the newest any more
         if (index >= oldSize && oldSize > 0) {
-            const Entry& oldest = directory_[oldSize - 1];
-            if (oldest.page != nullptr && oldest.live <= Threshold) closePage(oldSize - 1);
+            const Entry& previous = directory_[oldSize - 1];
+            if (previous.page != nullptr && previous.live <= Threshold) closePage(oldSize - 1);
         }
 
         Entry& entry = directory_[index];
         entry.page = std::move(page);
         if (oldSize == 0 || index < front_) front_ = index;
-        ++heldPages_;
+        ++pagesInUse_;
         entry.page[slotOf(id)] = node;
         ++entry.live;
     }
@@ -151,7 +161,7 @@ public:
         front_(std::exchange(other.front_, 0)),
         freePages_(std::exchange(other.freePages_, {})),
         overflow_(std::exchange(other.overflow_, {})),
-        heldPages_(std::exchange(other.heldPages_, 0)) {}
+        pagesInUse_(std::exchange(other.pagesInUse_, 0)) {}
     OrderTable& operator=(OrderTable&& other) noexcept {
         if (this != &other) {
             directory_ = std::exchange(other.directory_, {});
@@ -159,7 +169,7 @@ public:
             front_ = std::exchange(other.front_, 0);
             freePages_ = std::exchange(other.freePages_, {});
             overflow_ = std::exchange(other.overflow_, {});
-            heldPages_ = std::exchange(other.heldPages_, 0);
+            pagesInUse_ = std::exchange(other.pagesInUse_, 0);
         }
         return *this;
     }
@@ -194,8 +204,7 @@ public:
 
         std::size_t index = indexOf(id) - base_;
         if (index >= directory_.size() || directory_[index].page == nullptr) {
-            overflow_.erase(id);
-            ORDERBOOK_COUNT(overflowHits, 1);
+            eraseFromOverflow(id);
             return;
         }
 
@@ -204,13 +213,13 @@ public:
         --entry.live;
 
         if (entry.live > Threshold) return;
-        // The newest page can still get orders
+        // The newest page keeps its last orders: it can still get more
         if (entry.live == 0 || index + 1 != directory_.size()) closePage(index);
     }
 
     // Pages in use plus spare ones.
     std::size_t pageCount() const noexcept {
-        return heldPages_ + freePages_.size();
+        return pagesInUse_ + freePages_.size();
     }
 
     std::size_t overflowSize() const noexcept {

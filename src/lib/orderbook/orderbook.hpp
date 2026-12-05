@@ -44,7 +44,7 @@ private:
     detail::Pool<detail::OrderNode> pool_;
 
     detail::PriceLevels levels_;
-    detail::OrderTable<> orders_;
+    detail::OrderTable<ORDERBOOK_TABLE_PAGE_SIZE, ORDERBOOK_TABLE_THRESHOLD> orders_;
 
     static constexpr std::size_t DEPTH_RESERVE = 128;
 

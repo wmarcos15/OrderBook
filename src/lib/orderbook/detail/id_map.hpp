@@ -126,8 +126,9 @@ public:
         needed = std::max(needed, size_);
         std::size_t target = capacityFor(needed);
 
-        if (needed > capacity_ / 2) rebuild(target);
-        else if (capacity_ > MIN_SHRINK_CAPACITY && capacity_ > SHRINK_FACTOR * needed) rebuild(target);
+        bool tooSmall = needed > capacity_ / 2;
+        bool farTooBig = capacity_ > MIN_SHRINK_CAPACITY && capacity_ > SHRINK_FACTOR * needed;
+        if (tooSmall || farTooBig) rebuild(target);
     }
 };
 
