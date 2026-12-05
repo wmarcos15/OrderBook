@@ -24,6 +24,7 @@ namespace orderbook::detail {
 
 // Finds an order by its ID without hashing: the ID says the page and the slot.
 // A page that is not the newest and has Threshold orders or fewer left hands them to an overflow map and is freed.
+// The directory drops its empty entries from the front, so a long run does not grow it.
 // The table owns the pages but not the orders, which live in the pool.
 template<std::size_t PageSize = ORDERBOOK_TABLE_PAGE_SIZE,
     std::uint32_t Threshold = (PageSize == ORDERBOOK_TABLE_PAGE_SIZE) ? ORDERBOOK_TABLE_THRESHOLD : PageSize / 128>
@@ -44,7 +45,10 @@ private:
     // The overflow always has room for its entries plus Threshold for every page in use,
     // so that erase can move the last orders of a page without allocating.
     // Only insert makes room, before it changes anything.
+    // directory_[0] is the page index base_, and the first front_ entries have no page.
     std::vector<Entry> directory_;
+    std::size_t base_ {0};
+    std::size_t front_ {0};
     std::vector<Page> freePages_;
     IDMap overflow_;
     std::size_t heldPages_ {0};
@@ -68,26 +72,32 @@ private:
         }
     }
 
+    void skipEmptyFront() noexcept {
+        while (front_ < directory_.size() && directory_[front_].page == nullptr) ++front_;
+    }
+
     [[gnu::noinline]] void closePage(std::size_t index) noexcept {
         Entry& entry = directory_[index];
 
         if (entry.live != 0) ORDERBOOK_COUNT(tableMoves, 1);
         for (std::size_t slot = 0; entry.live > 0; ++slot) {
             if (entry.page[slot] == nullptr) continue;
-            overflow_.insert(index * PageSize + slot, entry.page[slot]);
+            overflow_.insert((base_ + index) * PageSize + slot, entry.page[slot]);
             entry.page[slot] = nullptr;
             --entry.live;
         }
 
         releasePage(entry);
+        if (index == front_) skipEmptyFront();
     }
 
     [[gnu::noinline]] void insertWithoutPage(OrderID id, OrderNode* node) {
-        std::size_t index = indexOf(id);
+        if (directory_.empty()) base_ = indexOf(id);
+        std::size_t index = indexOf(id) - base_;
         std::size_t oldSize = directory_.size();
 
-        // A closed entry below the newest page never gets a page back
-        if (index + 1 < oldSize) {
+        // An ID below the directory, or a closed entry below the newest page, never gets a page back
+        if (indexOf(id) < base_ || index + 1 < oldSize) {
             overflow_.fit(overflow_.size() + 1 + Threshold * heldPages_);
             overflow_.insert(id, node);
             return;
@@ -97,7 +107,17 @@ private:
         freePages_.reserve(MAX_FREE_PAGES);
         Page page;
         if (freePages_.empty()) page = std::make_unique<OrderNode*[]>(PageSize);
-        if (index >= oldSize) directory_.resize(index + 1);
+        if (index >= oldSize) {
+            // Every entry of the front is empty, so nothing is lost
+            if (front_ != 0 && front_ >= oldSize / 2) {
+                directory_.erase(directory_.begin(), directory_.begin() + front_);
+                base_ += front_;
+                index -= front_;
+                oldSize -= front_;
+                front_ = 0;
+            }
+            directory_.resize(index + 1);
+        }
 
         // Nothing throws from here
         if (page == nullptr) {
@@ -115,6 +135,7 @@ private:
 
         Entry& entry = directory_[index];
         entry.page = std::move(page);
+        if (oldSize == 0 || index < front_) front_ = index;
         ++heldPages_;
         entry.page[slotOf(id)] = node;
         ++entry.live;
@@ -126,12 +147,16 @@ public:
     OrderTable& operator=(const OrderTable&) = delete;
     OrderTable(OrderTable&& other) noexcept
         : directory_(std::exchange(other.directory_, {})),
+        base_(std::exchange(other.base_, 0)),
+        front_(std::exchange(other.front_, 0)),
         freePages_(std::exchange(other.freePages_, {})),
         overflow_(std::exchange(other.overflow_, {})),
         heldPages_(std::exchange(other.heldPages_, 0)) {}
     OrderTable& operator=(OrderTable&& other) noexcept {
         if (this != &other) {
             directory_ = std::exchange(other.directory_, {});
+            base_ = std::exchange(other.base_, 0);
+            front_ = std::exchange(other.front_, 0);
             freePages_ = std::exchange(other.freePages_, {});
             overflow_ = std::exchange(other.overflow_, {});
             heldPages_ = std::exchange(other.heldPages_, 0);
@@ -140,7 +165,7 @@ public:
     }
 
     OrderNode* find(OrderID id) const noexcept {
-        std::size_t index = indexOf(id);
+        std::size_t index = indexOf(id) - base_; // wraps for an ID below the directory
         if (index < directory_.size()) {
             const Page& page = directory_[index].page;
             if (page != nullptr) return page[slotOf(id)];
@@ -152,7 +177,7 @@ public:
         assert(node != nullptr);
         assert(node->order.getID() == id);
 
-        std::size_t index = indexOf(id);
+        std::size_t index = indexOf(id) - base_;
         if (index >= directory_.size() || directory_[index].page == nullptr) {
             insertWithoutPage(id, node);
             return;
@@ -167,7 +192,7 @@ public:
     void erase(OrderID id) noexcept {
         assert(find(id) != nullptr);
 
-        std::size_t index = indexOf(id);
+        std::size_t index = indexOf(id) - base_;
         if (index >= directory_.size() || directory_[index].page == nullptr) {
             overflow_.erase(id);
             ORDERBOOK_COUNT(overflowHits, 1);
