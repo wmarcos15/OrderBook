@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstdint>
 #include "orderbook/detail/bench_counters.hpp"
 #include "orderbook/orderbook.hpp"
@@ -93,4 +94,43 @@ TEST_F(BenchCountersTest, IDInANewPage_CountsATablePage) {
     buy(5'000);
 
     EXPECT_EQ(benchCounters.tablePages, 2u);
+}
+
+TEST_F(BenchCountersTest, PageThinningToTheThreshold_CountsAMove) {
+    // IDs 1 to 4'095 fill the first page, and 4'096 opens the next
+    for (Price i {0}; i < 4'096; ++i) buy(5'000);
+    for (OrderID id {1}; id <= 4'062; ++id) book_.cancelOrder(id);
+    EXPECT_EQ(benchCounters.tableMoves, 0u);
+
+    // 32 orders are left, the threshold
+    book_.cancelOrder(4'063);
+
+    EXPECT_EQ(benchCounters.tableMoves, 1u);
+    EXPECT_EQ(benchCounters.tablePagesFreed, 0u);
+}
+
+TEST_F(BenchCountersTest, CancelOfAMovedOrder_CountsAnOverflowHit) {
+    for (Price i {0}; i < 4'096; ++i) buy(5'000);
+    for (OrderID id {1}; id <= 4'063; ++id) book_.cancelOrder(id);
+    EXPECT_EQ(benchCounters.overflowHits, 0u);
+
+    book_.cancelOrder(4'064);
+
+    EXPECT_EQ(benchCounters.overflowHits, 1u);
+}
+
+TEST_F(BenchCountersTest, LongRunWithAWindowOfOrders_PagesNotFreedStayBounded) {
+    constexpr OrderID WINDOW = 3'000;
+    constexpr OrderID LAST = 60'000;
+    // The window spans at most 2 pages, plus the newest one and 4 spares
+    constexpr std::uint64_t MAX_PAGES = 7;
+    std::uint64_t highest {0};
+
+    for (OrderID id {1}; id <= LAST; ++id) {
+        buy(5'000);
+        if (id > WINDOW) book_.cancelOrder(id - WINDOW);
+        highest = std::max(highest, benchCounters.tablePages - benchCounters.tablePagesFreed);
+    }
+
+    EXPECT_LE(highest, MAX_PAGES);
 }
