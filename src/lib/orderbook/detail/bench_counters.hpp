@@ -7,7 +7,7 @@
 namespace orderbook::detail {
 
 struct BenchCounters {
-    std::uint64_t windowMoves, levelsMoved, mapLevels, poolChunks, nodeChunks, tablePages;
+    std::uint64_t windowMoves, levelsMoved, mapLevels, poolChunks, nodeChunks, tablePages, tablePagesFreed, tableMoves, overflowHits;
 };
 
 inline BenchCounters benchCounters {};

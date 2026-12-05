@@ -1,5 +1,6 @@
 #pragma once
 #include "orderbook/detail/bench_counters.hpp"
+#include "orderbook/detail/id_map.hpp"
 #include "orderbook/detail/order_queue.hpp"
 #include "orderbook/types.hpp"
 
@@ -11,13 +12,24 @@
 #include <utility>
 #include <vector>
 
+// A test binary can set these to build the book with small pages
+#ifndef ORDERBOOK_TABLE_PAGE_SIZE
+#define ORDERBOOK_TABLE_PAGE_SIZE 4096
+#endif
+#ifndef ORDERBOOK_TABLE_THRESHOLD
+#define ORDERBOOK_TABLE_THRESHOLD (ORDERBOOK_TABLE_PAGE_SIZE / 128)
+#endif
+
 namespace orderbook::detail {
 
 // Finds an order by its ID without hashing: the ID says the page and the slot.
+// A page that is not the newest and has Threshold orders or fewer left hands them to an overflow map and is freed.
 // The table owns the pages but not the orders, which live in the pool.
-template<std::size_t PageSize = 4096>
+template<std::size_t PageSize = ORDERBOOK_TABLE_PAGE_SIZE,
+    std::uint32_t Threshold = (PageSize == ORDERBOOK_TABLE_PAGE_SIZE) ? ORDERBOOK_TABLE_THRESHOLD : PageSize / 128>
 class OrderTable {
     static_assert(std::has_single_bit(PageSize), "PageSize must be a power of two");
+    static_assert(Threshold < PageSize, "Threshold must be below PageSize");
 
 private:
     using Page = std::unique_ptr<OrderNode*[]>;
@@ -27,76 +39,165 @@ private:
         std::uint32_t live {0};
     };
 
+    static constexpr std::size_t MAX_FREE_PAGES = 4;
+
+    // The overflow always has room for its entries plus Threshold for every page in use,
+    // so that erase can move the last orders of a page without allocating.
+    // Only insert makes room, before it changes anything.
     std::vector<Entry> directory_;
     std::vector<Page> freePages_;
+    IDMap overflow_;
+    std::size_t heldPages_ {0};
 
-    static std::size_t indexOf(OrderID id) {
+    static std::size_t indexOf(OrderID id) noexcept {
         return id / PageSize;
     }
 
-    static std::size_t slotOf(OrderID id) {
+    static std::size_t slotOf(OrderID id) noexcept {
         return id % PageSize;
+    }
+
+    // Gives the page back clean: a spare one while there is room for it, otherwise to the allocator
+    void releasePage(Entry& entry) noexcept {
+        --heldPages_;
+        if (freePages_.size() < MAX_FREE_PAGES) {
+            freePages_.push_back(std::move(entry.page)); // capacity was reserved by insert
+        } else {
+            entry.page.reset();
+            ORDERBOOK_COUNT(tablePagesFreed, 1);
+        }
+    }
+
+    [[gnu::noinline]] void closePage(std::size_t index) noexcept {
+        Entry& entry = directory_[index];
+
+        if (entry.live != 0) ORDERBOOK_COUNT(tableMoves, 1);
+        for (std::size_t slot = 0; entry.live > 0; ++slot) {
+            if (entry.page[slot] == nullptr) continue;
+            overflow_.insert(index * PageSize + slot, entry.page[slot]);
+            entry.page[slot] = nullptr;
+            --entry.live;
+        }
+
+        releasePage(entry);
+    }
+
+    [[gnu::noinline]] void insertWithoutPage(OrderID id, OrderNode* node) {
+        std::size_t index = indexOf(id);
+        std::size_t oldSize = directory_.size();
+
+        // A closed entry below the newest page never gets a page back
+        if (index + 1 < oldSize) {
+            overflow_.fit(overflow_.size() + 1 + Threshold * heldPages_);
+            overflow_.insert(id, node);
+            return;
+        }
+
+        overflow_.fit(overflow_.size() + Threshold * (heldPages_ + 1));
+        freePages_.reserve(MAX_FREE_PAGES);
+        Page page;
+        if (freePages_.empty()) page = std::make_unique<OrderNode*[]>(PageSize);
+        if (index >= oldSize) directory_.resize(index + 1);
+
+        // Nothing throws from here
+        if (page == nullptr) {
+            page = std::move(freePages_.back());
+            freePages_.pop_back();
+        } else {
+            ORDERBOOK_COUNT(tablePages, 1);
+        }
+
+        // The old newest page is not the newest any more
+        if (index >= oldSize && oldSize > 0) {
+            const Entry& oldest = directory_[oldSize - 1];
+            if (oldest.page != nullptr && oldest.live <= Threshold) closePage(oldSize - 1);
+        }
+
+        Entry& entry = directory_[index];
+        entry.page = std::move(page);
+        ++heldPages_;
+        entry.page[slotOf(id)] = node;
+        ++entry.live;
     }
 
 public:
     OrderTable() = default;
     OrderTable(const OrderTable&) = delete;
     OrderTable& operator=(const OrderTable&) = delete;
-    OrderTable(OrderTable&&) = default;
-    OrderTable& operator=(OrderTable&&) = default;
+    OrderTable(OrderTable&& other) noexcept
+        : directory_(std::exchange(other.directory_, {})),
+        freePages_(std::exchange(other.freePages_, {})),
+        overflow_(std::exchange(other.overflow_, {})),
+        heldPages_(std::exchange(other.heldPages_, 0)) {}
+    OrderTable& operator=(OrderTable&& other) noexcept {
+        if (this != &other) {
+            directory_ = std::exchange(other.directory_, {});
+            freePages_ = std::exchange(other.freePages_, {});
+            overflow_ = std::exchange(other.overflow_, {});
+            heldPages_ = std::exchange(other.heldPages_, 0);
+        }
+        return *this;
+    }
 
-    OrderNode* find(OrderID id) const {
-        if (indexOf(id) >= directory_.size()) return nullptr;
-        const Entry& entry = directory_[indexOf(id)];
-        const Page& page = entry.page;
-        if (page == nullptr) return nullptr;
-        return page[slotOf(id)];
+    OrderNode* find(OrderID id) const noexcept {
+        std::size_t index = indexOf(id);
+        if (index < directory_.size()) {
+            const Page& page = directory_[index].page;
+            if (page != nullptr) return page[slotOf(id)];
+        }
+        return overflow_.find(id);
     }
 
     void insert(OrderID id, OrderNode* node) {
         assert(node != nullptr);
         assert(node->order.getID() == id);
 
-        if (indexOf(id) >= directory_.size())
-            directory_.resize(indexOf(id) + 1);
-
-        Entry& entry = directory_[indexOf(id)];
-
-        if (entry.page == nullptr) {
-            if (!freePages_.empty()) {
-                entry.page = std::move(freePages_.back());
-                freePages_.pop_back();
-            } else {
-                // Room for every page in freePages_, so that erase never has to allocate
-                freePages_.reserve(directory_.size());
-                entry.page = std::make_unique<OrderNode*[]>(PageSize);
-                ORDERBOOK_COUNT(tablePages, 1);
-            }
+        std::size_t index = indexOf(id);
+        if (index >= directory_.size() || directory_[index].page == nullptr) {
+            insertWithoutPage(id, node);
+            return;
         }
 
+        Entry& entry = directory_[index];
         assert(entry.page[slotOf(id)] == nullptr);
         entry.page[slotOf(id)] = node;
         ++entry.live;
     }
 
-    void erase(OrderID id) {
+    void erase(OrderID id) noexcept {
         assert(find(id) != nullptr);
 
-        Entry& entry = directory_[indexOf(id)];
+        std::size_t index = indexOf(id);
+        if (index >= directory_.size() || directory_[index].page == nullptr) {
+            overflow_.erase(id);
+            ORDERBOOK_COUNT(overflowHits, 1);
+            return;
+        }
+
+        Entry& entry = directory_[index];
         entry.page[slotOf(id)] = nullptr;
         --entry.live;
 
-        if (entry.live == 0)
-            freePages_.push_back(std::move(entry.page));
+        if (entry.live > Threshold) return;
+        // The newest page can still get orders
+        if (entry.live == 0 || index + 1 != directory_.size()) closePage(index);
     }
 
     // Pages in use plus spare ones.
-    std::size_t pageCount() const {
-        std::size_t size = freePages_.size();
-        for (const auto& entry : directory_) {
-            if (entry.page != nullptr) ++size;
-        }
-        return size;
+    std::size_t pageCount() const noexcept {
+        return heldPages_ + freePages_.size();
+    }
+
+    std::size_t overflowSize() const noexcept {
+        return overflow_.size();
+    }
+
+    // Memory held by the table, not counting the orders
+    std::size_t bytes() const noexcept {
+        return pageCount() * PageSize * sizeof(OrderNode*)
+            + overflow_.capacity() * (sizeof(OrderID) + sizeof(OrderNode*))
+            + directory_.capacity() * sizeof(Entry)
+            + freePages_.capacity() * sizeof(Page);
     }
 };
 
