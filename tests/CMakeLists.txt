@@ -5,6 +5,7 @@ add_executable(orderbook_tests
     price_levels_test.cpp
     order_queue_test.cpp
     order_table_test.cpp
+    id_map_test.cpp
     pool_test.cpp
     node_pool_test.cpp
     book_config_test.cpp
