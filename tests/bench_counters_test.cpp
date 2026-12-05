@@ -109,6 +109,20 @@ TEST_F(BenchCountersTest, PageThinningToTheThreshold_CountsAMove) {
     EXPECT_EQ(benchCounters.tablePagesFreed, 0u);
 }
 
+TEST_F(BenchCountersTest, PageThinWhenTheNextOpens_CountsAMove) {
+    // IDs 1 to 4'095 fill the first page, and all but the first 32 leave while it is the newest
+    for (OrderID id {1}; id <= 4'095; ++id) {
+        buy(5'000);
+        if (id > 32) book_.cancelOrder(id);
+    }
+    ASSERT_EQ(benchCounters.tableMoves, 0u);
+
+    buy(5'000);
+
+    EXPECT_EQ(benchCounters.tableMoves, 1u);
+    EXPECT_NE(book_.getOrder(32), nullptr);
+}
+
 TEST_F(BenchCountersTest, CancelOfAMovedOrder_CountsAnOverflowHit) {
     for (Price i {0}; i < 4'096; ++i) buy(5'000);
     for (OrderID id {1}; id <= 4'063; ++id) book_.cancelOrder(id);
@@ -122,7 +136,7 @@ TEST_F(BenchCountersTest, CancelOfAMovedOrder_CountsAnOverflowHit) {
 TEST_F(BenchCountersTest, LongRunWithAWindowOfOrders_PagesNotFreedStayBounded) {
     constexpr OrderID WINDOW = 3'000;
     constexpr OrderID LAST = 60'000;
-    // The window spans at most 2 pages, plus the newest one and 4 spares
+    // The window spans at most 2 pages, the newest among them, and up to 4 pages are spare
     constexpr std::uint64_t MAX_PAGES = 7;
     std::uint64_t highest {0};
 

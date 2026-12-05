@@ -110,7 +110,7 @@ static std::size_t allocationsOf(Action action) {
 // Opens a page: the directory grows, and a thin page before it hands its orders to the overflow
 constexpr OrderID FIRST_OF_A_PAGE = 4'096;
 
-constexpr std::size_t THRESHOLD = 32;
+constexpr std::size_t THRESHOLD = 32; // a page that is not the newest moves at 32 orders or fewer
 
 // Small windows, so that a few orders reach the levels outside them
 constexpr BookConfig WINDOW_OF_64 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 64};
@@ -945,7 +945,7 @@ static void expectTableMatches(const SparseTable& table, const std::unordered_ma
     }
 }
 
-TEST(OrderTableAllocationTest, ScriptedStream_OnlyInsertsFailAndFindMatchesAReferenceMap) {
+TEST(OrderTableAllocationTest, RandomStream_OnlyInsertsFailAndFindMatchesAReferenceMap) {
     constexpr std::size_t COUNT = 400;
     constexpr std::size_t KEPT_ONE_IN = 20;
     std::mt19937 idGenerator(1);
@@ -1008,6 +1008,28 @@ TEST(OrderTableAllocationTest, ScriptedStream_OnlyInsertsFailAndFindMatchesARefe
     }
     EXPECT_GT(failures, 0u);
     EXPECT_GT(erasesThatMove, 0u);
+}
+
+// Every page is empty, so the directory is dropped before it grows to the far page
+TEST(OrderTableAllocationTest, FarPageAfterEveryPageEmptied_Fails_LowerIDStillFindsTheOverflow) {
+    std::vector<detail::OrderNode> nodes;
+    for (OrderID id {16}; id <= 32; ++id)
+        nodes.push_back(makeNode(id));
+    SparseTable table;
+    for (detail::OrderNode& node : nodes)
+        table.insert(node.order.getID(), &node);
+    for (OrderID id {16}; id <= 27; ++id)
+        table.erase(id);
+    table.erase(32);
+    detail::OrderNode far = makeNode(16'000);
+    detail::OrderNode low = makeNode(20);
+
+    ASSERT_TRUE(failsAt(1, [&] { table.insert(16'000, &far); }));
+    table.insert(20, &low);
+
+    for (OrderID id {28}; id <= 31; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 16]) << "id " << id;
+    EXPECT_EQ(table.find(20), &low);
 }
 
 // --------------------------

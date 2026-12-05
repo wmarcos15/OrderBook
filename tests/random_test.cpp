@@ -538,7 +538,7 @@ TEST(RandomTest, FeedOnWithAWindowOf64AndSelfTrades_CopyMatchesTheBook) {
     EXPECT_GT(run.counts().cancelledOldest, 200u);
 }
 
-#ifdef ORDERBOOK_BENCH_COUNTERS
+#if defined(ORDERBOOK_BENCH_COUNTERS) && ORDERBOOK_TABLE_PAGE_SIZE == 64
 // --------------------------
 // With small pages in the order table
 // --------------------------

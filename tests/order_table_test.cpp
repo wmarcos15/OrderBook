@@ -602,14 +602,23 @@ TEST(OrderTableTest, Find_IdsPastTheDirectoryWithAnOverflow_ReturnNull) {
     EXPECT_EQ(table.find(std::numeric_limits<OrderID>::max()), nullptr);
 }
 
-TEST(OrderTableTest, Bytes_EmptyTableHoldsNothing_PagesAndOverflowAdd) {
+TEST(OrderTableTest, Bytes_EmptyTable_IsZero) {
     SparseTable table;
-    EXPECT_EQ(table.bytes(), 0u);
 
+    EXPECT_EQ(table.bytes(), 0u);
+}
+
+TEST(OrderTableTest, Bytes_AfterAMove_CountsTheOverflow) {
+    SparseTable table;
     Nodes nodes = makeNodes(range(16, 32));
     insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
 
-    EXPECT_GE(table.bytes(), table.pageCount() * 16 * sizeof(OrderNode*));
+    // The load is at most one half, so the overflow has at least twice its entries in slots
+    ASSERT_EQ(table.overflowSize(), 4u);
+    EXPECT_GE(table.bytes(), table.pageCount() * 16 * sizeof(OrderNode*)
+        + 2 * table.overflowSize() * (sizeof(OrderID) + sizeof(OrderNode*)));
 }
 
 // --------------------------
@@ -718,7 +727,7 @@ TEST(OrderTableTest, InsertBelowTheBase_GoesToTheOverflowAndIsFound) {
     EXPECT_EQ(table.find(3), nullptr);
 }
 
-TEST(OrderTableTest, InsertAfterTheDirectoryEmptied_StartsAtTheNewBase) {
+TEST(OrderTableTest, InsertAfterTheDirectoryEmptied_FoundAndTheSparePageReused) {
     SparseTable table;
     OrderNode a = makeNode(16);
     OrderNode b = makeNode(4000);
