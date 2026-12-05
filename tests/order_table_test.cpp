@@ -670,6 +670,139 @@ TEST(OrderTableTest, RandomRunWithThinPages_AgreesWithAReferenceMap) {
 }
 
 // --------------------------
+// Directory front
+// --------------------------
+// Pages 1 and 2 close and the directory starts at page 2 once ID 48 opens page 3
+static void slideFront(SparseTable& table, Nodes& nodes, OrderNode& far) {
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+    table.insert(48, &far);
+}
+
+TEST(OrderTableTest, IdsBelowTheBase_FoundInTheOverflowOrNull) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(table, nodes, far);
+
+    EXPECT_EQ(table.find(30), &nodes[14]);
+    EXPECT_EQ(table.find(31), &nodes[15]);
+    EXPECT_EQ(table.find(27), nullptr);
+    EXPECT_EQ(table.find(5), nullptr);
+    EXPECT_EQ(table.find(0), nullptr);
+    EXPECT_EQ(table.find(48), &far);
+
+    table.erase(30);
+
+    EXPECT_EQ(table.find(30), nullptr);
+    EXPECT_EQ(table.find(31), &nodes[15]);
+}
+
+TEST(OrderTableTest, InsertBelowTheBase_GoesToTheOverflowAndIsFound) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(table, nodes, far);
+    OrderNode low = makeNode(3);
+    std::size_t before = table.overflowSize();
+
+    table.insert(3, &low);
+
+    EXPECT_EQ(table.overflowSize(), before + 1);
+    EXPECT_EQ(table.find(3), &low);
+    EXPECT_EQ(table.find(48), &far);
+
+    table.erase(3);
+
+    EXPECT_EQ(table.find(3), nullptr);
+}
+
+TEST(OrderTableTest, InsertAfterTheDirectoryEmptied_StartsAtTheNewBase) {
+    SparseTable table;
+    OrderNode a = makeNode(16);
+    OrderNode b = makeNode(4000);
+    table.insert(16, &a);
+    table.erase(16);
+
+    table.insert(4000, &b);
+
+    EXPECT_EQ(table.find(4000), &b);
+    EXPECT_EQ(table.find(16), nullptr);
+    EXPECT_EQ(table.pageCount(), 1u); // the spare page is taken again
+}
+
+TEST(OrderTableTest, LongSlidingRun_DirectoryStopsGrowing) {
+    constexpr OrderID WINDOW = 8;
+    constexpr OrderID LAST = 20'000;
+    // Without the trim the directory alone would reach 1,250 entries of 16 bytes
+    constexpr std::size_t MAX_BYTES = 4096;
+    SparseTable table;
+    Ids ids;
+    for (OrderID id = 1; id <= LAST; ++id)
+        ids.push_back(id);
+    Nodes nodes = makeNodes(ids);
+    std::size_t highest = 0;
+
+    for (OrderID id = 1; id <= LAST; ++id) {
+        table.insert(id, &nodes[id - 1]);
+        if (id > WINDOW) table.erase(id - WINDOW);
+        highest = std::max(highest, table.bytes());
+    }
+
+    EXPECT_LE(highest, MAX_BYTES);
+    EXPECT_EQ(table.find(1), nullptr);
+    for (OrderID id = LAST - WINDOW + 1; id <= LAST; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 1]) << "id " << id;
+}
+
+TEST(OrderTableTest, LongRunOfAscendingIds_MemoryFollowsTheLiveOrders) {
+    constexpr OrderID LAST = 3'000'000;
+    constexpr OrderID WINDOW = 2'000;
+    constexpr OrderID KEEP_EVERY = 5'000;
+    constexpr OrderID CHECK_EVERY = 100'000;
+    constexpr std::size_t PAGE_BYTES = 4096 * sizeof(OrderNode*);
+    // The window spans at most two pages of 4096 IDs, one more may be open ahead of it,
+    // and up to four are spare. The kept orders sit in the overflow, which holds at most
+    // four slots of 16 bytes per entry after a rebuild, and the directory is a few hundred bytes.
+    constexpr std::size_t WINDOW_PAGES = (WINDOW + 4096 - 1) / 4096 + 1;
+    constexpr std::size_t KEPT_BYTES = 64;
+    constexpr std::size_t PAGES = WINDOW_PAGES + 2 + 4;
+
+    OrderTable<> table;
+    // Nodes are reused once their order is erased, so the run does not need 3 million of them
+    Nodes pool(WINDOW + LAST / KEEP_EVERY + 1, makeNode(0));
+    std::vector<std::size_t> freeSlots;
+    for (std::size_t slot = 0; slot < pool.size(); ++slot)
+        freeSlots.push_back(slot);
+    std::vector<std::size_t> slotOfLive(WINDOW);
+    std::size_t kept = 0;
+
+    for (OrderID id = 1; id <= LAST; ++id) {
+        if (id > WINDOW) {
+            OrderID old = id - WINDOW;
+            std::size_t slot = slotOfLive[old % WINDOW];
+            if (old % KEEP_EVERY == 0) {
+                ++kept;
+            } else {
+                table.erase(old);
+                freeSlots.push_back(slot);
+            }
+        }
+
+        std::size_t slot = freeSlots.back();
+        freeSlots.pop_back();
+        pool[slot] = makeNode(id);
+        slotOfLive[id % WINDOW] = slot;
+        table.insert(id, &pool[slot]);
+
+        if (id % CHECK_EVERY == 0) {
+            EXPECT_LE(table.bytes(), PAGES * PAGE_BYTES + KEPT_BYTES * kept) << "id " << id;
+        }
+    }
+}
+
+// --------------------------
 // Copy and move
 // --------------------------
 TEST(OrderTableTest, Traits_CopyIsDeletedAndMoveIsAllowed) {
@@ -804,6 +937,42 @@ TEST(OrderTableTest, SelfMoveAssign_LeavesTheTableUnchanged) {
     table = std::move(same);
 
     EXPECT_EQ(table.find(7), &a);
+}
+
+TEST(OrderTableTest, MoveConstruct_KeepsTheBaseOfATrimmedDirectory) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(table, nodes, far);
+
+    SparseTable moved(std::move(table));
+
+    EXPECT_EQ(moved.find(30), &nodes[14]);
+    EXPECT_EQ(moved.find(48), &far);
+    EXPECT_EQ(moved.find(5), nullptr);
+    EXPECT_EQ(table.find(48), nullptr);
+
+    OrderNode next = makeNode(64);
+    moved.insert(64, &next);
+
+    EXPECT_EQ(moved.find(64), &next);
+    EXPECT_EQ(moved.find(48), &far);
+}
+
+TEST(OrderTableTest, MoveAssign_OntoATrimmedDirectory_TakesTheOtherBase) {
+    SparseTable target;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(target, nodes, far);
+    SparseTable source;
+    OrderNode low = makeNode(3);
+    source.insert(3, &low);
+
+    target = std::move(source);
+
+    EXPECT_EQ(target.find(3), &low);
+    EXPECT_EQ(target.find(30), nullptr);
+    EXPECT_EQ(target.find(48), nullptr);
 }
 
 // --------------------------
