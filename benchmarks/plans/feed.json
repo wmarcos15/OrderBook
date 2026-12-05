@@ -2,7 +2,7 @@
   "name": "feed",
   "specs": [
     "v2.3.1",
-    "v3=v3",
+    "v3=e2fed46",
     "status=.",
     "status-feed=.:feed"
   ],
