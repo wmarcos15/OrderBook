@@ -163,7 +163,7 @@ inline std::uint64_t plainRange(Book* const* books, const bench_record* recs, st
 }
 
 #ifdef ORDERBOOK_BENCH_COUNTERS
-// A page allocated, freed or moved. Tags before the overflow only count allocations.
+// A page allocated, freed or moved. Libraries from before the overflow only count allocations
 template<typename Counters>
 bool tableChanged(const Counters& before, const Counters& after) {
     if (after.tablePages != before.tablePages) return true;
