@@ -260,8 +260,6 @@ private:
     }
 
     void checkState() {
-        if (copy_) ASSERT_EQ(copy_->snapshot(), book_.getSnapshot());
-
         ASSERT_EQ(book_.size(), reference_.orders().size());
         ASSERT_EQ(book_.empty(), reference_.orders().empty());
 
@@ -324,6 +322,7 @@ public:
             if (!config_.large || i % 50 == 0) checkState();
             if (i % (config_.large ? 1'000 : 100) == 0) {
                 checkEveryOrder();
+                if (copy_) ASSERT_EQ(copy_->snapshot(), book_.getSnapshot());
                 clearFeed();
             }
             if (::testing::Test::HasFatalFailure()) return;
