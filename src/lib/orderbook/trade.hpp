@@ -21,8 +21,8 @@ struct OrderResult {
     Quantity filledQuantity {0};
     Quantity restingQuantity {0};
     OrderID replacedOrderID {0};
-    Trades trades;
-    std::vector<OrderID> selfTradeCancelledIDs;
+    Trades trades {};
+    std::vector<OrderID> selfTradeCancelledIDs {};
     OrderState state {OrderState::newOrder};
     CancelReason cancelReason {CancelReason::none};
     RejectReason rejectReason {RejectReason::none};
