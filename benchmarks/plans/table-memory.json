@@ -1,0 +1,84 @@
+{
+  "name": "table-memory",
+  "specs": [
+    "v2.3.1",
+    "v3=450fa5c",
+    "table=.",
+    "table-labels=.:labels"
+  ],
+  "libs": [
+    "v2.3.1",
+    "v3",
+    "table"
+  ],
+  "labels_lib": "table-labels",
+  "rounds": 6,
+  "seed": 1,
+  "inputs": [
+    {
+      "name": "itch-2025-nvda",
+      "file": "itch-2025-nvda.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "itch-2025-qqq",
+      "file": "itch-2025-qqq.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "cb-2026-11-01-btc",
+      "file": "cb-2026-11-01-btc.rpl",
+      "passes": [
+        "check",
+        "speed",
+        "latency",
+        "memory",
+        "labels"
+      ]
+    },
+    {
+      "name": "scn-typical",
+      "scenario": "all@typical",
+      "background": "bg-typical.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "ops_per_sample": 100000,
+      "samples": 2
+    },
+    {
+      "name": "scn-large",
+      "scenario": "all@large",
+      "background": "bg-large.rpl",
+      "passes": [
+        "check",
+        "speed"
+      ],
+      "ops_per_sample": 100000,
+      "samples": 2
+    }
+  ],
+  "compare": [
+    [
+      "v3",
+      "table"
+    ],
+    [
+      "v2.3.1",
+      "table"
+    ]
+  ]
+}

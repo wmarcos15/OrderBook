@@ -15,6 +15,7 @@ using namespace orderbook::detail;
 using namespace orderbook::test;
 
 using SmallTable = OrderTable<4>;
+using SparseTable = OrderTable<16, 4>;
 using Ids = std::vector<OrderID>;
 using Nodes = std::vector<OrderNode>;
 
@@ -392,6 +393,423 @@ TEST(OrderTableTest, RandomInsertsAndErases_AgreeWithAReferenceMap) {
 }
 
 // --------------------------
+// Thin pages and the overflow
+// --------------------------
+// Pages of 16 IDs that move at 4 orders or fewer. ID 32 opens the page after 16..31.
+static void insertAll(SparseTable& table, Nodes& nodes) {
+    for (OrderNode& node : nodes)
+        table.insert(node.order.getID(), &node);
+}
+
+static Ids range(OrderID first, OrderID last) {
+    Ids ids;
+    for (OrderID id = first; id <= last; ++id)
+        ids.push_back(id);
+    return ids;
+}
+
+TEST(OrderTableTest, ClosedPageFallsToThreshold_OrdersMoveAndPageIsReleased) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.overflowSize(), 4u);
+    for (OrderID id = 28; id <= 31; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 16]) << "id " << id;
+    EXPECT_EQ(table.find(32), &nodes[16]);
+    EXPECT_EQ(table.pageCount(), 2u); // the newest page and a spare one
+}
+
+TEST(OrderTableTest, ClosedPageAtThresholdPlusOne_StaysOnItsPage) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+
+    for (OrderID id = 16; id <= 26; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_EQ(table.pageCount(), 2u);
+    for (OrderID id = 27; id <= 31; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 16]) << "id " << id;
+}
+
+TEST(OrderTableTest, NewestPageUnderThreshold_StaysOnItsPage) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 31));
+    insertAll(table, nodes);
+
+    for (OrderID id = 16; id <= 30; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_EQ(table.find(31), &nodes[15]);
+    EXPECT_EQ(table.pageCount(), 1u);
+}
+
+TEST(OrderTableTest, NewestPageEmptied_PageIsReleasedToo) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 31));
+    insertAll(table, nodes);
+
+    for (OrderNode& node : nodes)
+        table.erase(node.order.getID());
+
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_EQ(table.pageCount(), 1u); // as a spare
+    EXPECT_EQ(table.find(31), nullptr);
+}
+
+TEST(OrderTableTest, PageThinWhenTheNextOpens_IsMovedThen) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    for (std::size_t i = 0; i < 16; ++i)
+        table.insert(nodes[i].order.getID(), &nodes[i]);
+    for (OrderID id = 16; id <= 28; ++id)
+        table.erase(id);
+    ASSERT_EQ(table.overflowSize(), 0u);
+
+    table.insert(32, &nodes[16]);
+
+    EXPECT_EQ(table.overflowSize(), 3u);
+    for (OrderID id = 29; id <= 32; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 16]) << "id " << id;
+}
+
+TEST(OrderTableTest, PageAboveThresholdWhenTheNextOpens_StaysOnItsPage) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    for (std::size_t i = 0; i < 16; ++i)
+        table.insert(nodes[i].order.getID(), &nodes[i]);
+    for (OrderID id = 16; id <= 26; ++id)
+        table.erase(id);
+
+    table.insert(32, &nodes[16]);
+
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_EQ(table.pageCount(), 2u);
+}
+
+TEST(OrderTableTest, OverflowOrder_FoundAndErased) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+
+    table.erase(29);
+
+    EXPECT_EQ(table.find(29), nullptr);
+    EXPECT_EQ(table.find(28), &nodes[12]);
+    EXPECT_EQ(table.overflowSize(), 3u);
+
+    table.erase(28);
+    table.erase(30);
+    table.erase(31);
+
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_EQ(table.find(32), &nodes[16]);
+}
+
+TEST(OrderTableTest, MovedPage_ReusedClean) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+    OrderNode later = makeNode(48);
+
+    table.insert(48, &later);
+
+    EXPECT_EQ(table.pageCount(), 2u);
+    EXPECT_EQ(table.find(48), &later);
+    for (OrderID id = 49; id <= 63; ++id)
+        EXPECT_EQ(table.find(id), nullptr) << "id " << id;
+}
+
+TEST(OrderTableTest, FifthSparePage_IsGivenBack) {
+    SparseTable table;
+    // Five orders on each of six pages, so that none is thin when the next opens
+    Ids ids;
+    for (OrderID page = 1; page <= 6; ++page) {
+        for (OrderID id = page * 16; id < page * 16 + 5; ++id)
+            ids.push_back(id);
+    }
+    Nodes nodes = makeNodes(ids);
+    insertAll(table, nodes);
+
+    for (OrderID id = 16; id < 96; ++id) {
+        if (table.find(id) != nullptr) table.erase(id);
+    }
+
+    EXPECT_EQ(table.pageCount(), 5u); // the last page and four spares
+    EXPECT_EQ(table.overflowSize(), 0u);
+}
+
+TEST(OrderTableTest, IdsAcrossAPageEdge_FoundBeforeAndAfterTheMove) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 48));
+    insertAll(table, nodes);
+
+    for (OrderID id = 33; id <= 46; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.find(31), &nodes[15]);
+    EXPECT_EQ(table.find(32), &nodes[16]);
+    EXPECT_EQ(table.find(47), &nodes[31]);
+    EXPECT_EQ(table.find(33), nullptr);
+
+    for (OrderID id = 16; id <= 30; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.find(31), &nodes[15]);
+    EXPECT_EQ(table.find(32), &nodes[16]);
+    EXPECT_EQ(table.find(47), &nodes[31]);
+    EXPECT_EQ(table.find(30), nullptr);
+    EXPECT_EQ(table.find(48), &nodes[32]);
+}
+
+TEST(OrderTableTest, LowerIdAfterAHigherOne_GoesToTheOverflow) {
+    SparseTable table;
+    OrderNode a = makeNode(100);
+    OrderNode b = makeNode(1);
+
+    table.insert(100, &a);
+    table.insert(1, &b);
+
+    EXPECT_EQ(table.overflowSize(), 1u);
+    EXPECT_EQ(table.find(100), &a);
+    EXPECT_EQ(table.find(1), &b);
+
+    table.erase(1);
+
+    EXPECT_EQ(table.find(1), nullptr);
+    EXPECT_EQ(table.overflowSize(), 0u);
+}
+
+TEST(OrderTableTest, Find_IdsPastTheDirectoryWithAnOverflow_ReturnNull) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.find(27), nullptr);
+    EXPECT_EQ(table.find(1000), nullptr);
+    EXPECT_EQ(table.find(std::numeric_limits<OrderID>::max()), nullptr);
+}
+
+TEST(OrderTableTest, Bytes_EmptyTable_IsZero) {
+    SparseTable table;
+
+    EXPECT_EQ(table.bytes(), 0u);
+}
+
+TEST(OrderTableTest, Bytes_AfterAMove_CountsTheOverflow) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+
+    // The load is at most one half, so the overflow has at least twice its entries in slots
+    ASSERT_EQ(table.overflowSize(), 4u);
+    EXPECT_GE(table.bytes(), table.pageCount() * 16 * sizeof(OrderNode*)
+        + 2 * table.overflowSize() * (sizeof(OrderID) + sizeof(OrderNode*)));
+}
+
+// --------------------------
+// Randomised, with thin pages
+// --------------------------
+TEST(OrderTableTest, RandomRunWithThinPages_AgreesWithAReferenceMap) {
+    constexpr std::size_t COUNT = 20'000;
+    constexpr std::size_t KEPT_ONE_IN = 50;
+    constexpr std::size_t CHECK_EVERY = 500;
+    std::mt19937 rng(54321);
+    Ids ids;
+    OrderID next = 1;
+    for (std::size_t i = 0; i < COUNT; ++i) {
+        ids.push_back(next);
+        next += 1 + rng() % 3;
+    }
+    Nodes nodes = makeNodes(ids);
+    SparseTable table;
+    std::unordered_map<OrderID, OrderNode*> reference;
+    Ids live;
+    Ids kept;
+
+    for (std::size_t i = 0; i < COUNT; ++i) {
+        table.insert(ids[i], &nodes[i]);
+        reference[ids[i]] = &nodes[i];
+        if (i % KEPT_ONE_IN == 0) kept.push_back(ids[i]);
+        else live.push_back(ids[i]);
+
+        if (!live.empty() && rng() % 3 != 0) {
+            std::size_t pick = rng() % live.size();
+            OrderID victim = live[pick];
+            live[pick] = live.back();
+            live.pop_back();
+            table.erase(victim);
+            reference.erase(victim);
+        }
+
+        if (i % CHECK_EVERY != 0) continue;
+        for (OrderID id = 0; id <= ids[i] + 20; ++id) {
+            auto it = reference.find(id);
+            OrderNode* expected = it == reference.end() ? nullptr : it->second;
+            ASSERT_EQ(table.find(id), expected) << "id " << id << " after " << i << " inserts";
+        }
+        // A page in use holds more than 4 orders, except the newest one
+        EXPECT_LE(table.pageCount(), reference.size() / 5 + 1 + 4);
+    }
+
+    for (OrderID id : live)
+        table.erase(id);
+    for (OrderID id : kept)
+        table.erase(id);
+
+    for (OrderID id = 0; id <= ids.back() + 20; ++id)
+        EXPECT_EQ(table.find(id), nullptr) << "id " << id;
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_LE(table.pageCount(), 4u);
+}
+
+// --------------------------
+// Directory front
+// --------------------------
+// Pages 1 and 2 close and the directory starts at page 2 once ID 48 opens page 3
+static void slideFront(SparseTable& table, Nodes& nodes, OrderNode& far) {
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+    table.insert(48, &far);
+}
+
+TEST(OrderTableTest, IdsBelowTheBase_FoundInTheOverflowOrNull) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(table, nodes, far);
+
+    EXPECT_EQ(table.find(30), &nodes[14]);
+    EXPECT_EQ(table.find(31), &nodes[15]);
+    EXPECT_EQ(table.find(27), nullptr);
+    EXPECT_EQ(table.find(5), nullptr);
+    EXPECT_EQ(table.find(0), nullptr);
+    EXPECT_EQ(table.find(48), &far);
+
+    table.erase(30);
+
+    EXPECT_EQ(table.find(30), nullptr);
+    EXPECT_EQ(table.find(31), &nodes[15]);
+}
+
+TEST(OrderTableTest, InsertBelowTheBase_GoesToTheOverflowAndIsFound) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(table, nodes, far);
+    OrderNode low = makeNode(3);
+    std::size_t before = table.overflowSize();
+
+    table.insert(3, &low);
+
+    EXPECT_EQ(table.overflowSize(), before + 1);
+    EXPECT_EQ(table.find(3), &low);
+    EXPECT_EQ(table.find(48), &far);
+
+    table.erase(3);
+
+    EXPECT_EQ(table.find(3), nullptr);
+}
+
+TEST(OrderTableTest, InsertAfterTheDirectoryEmptied_FoundAndTheSparePageReused) {
+    SparseTable table;
+    OrderNode a = makeNode(16);
+    OrderNode b = makeNode(4000);
+    table.insert(16, &a);
+    table.erase(16);
+
+    table.insert(4000, &b);
+
+    EXPECT_EQ(table.find(4000), &b);
+    EXPECT_EQ(table.find(16), nullptr);
+    EXPECT_EQ(table.pageCount(), 1u); // the spare page is taken again
+}
+
+TEST(OrderTableTest, LongSlidingRun_DirectoryStopsGrowing) {
+    constexpr OrderID WINDOW = 8;
+    constexpr OrderID LAST = 20'000;
+    // Without the trim the directory alone would reach 1,250 entries of 16 bytes
+    constexpr std::size_t MAX_BYTES = 4096;
+    SparseTable table;
+    Ids ids;
+    for (OrderID id = 1; id <= LAST; ++id)
+        ids.push_back(id);
+    Nodes nodes = makeNodes(ids);
+    std::size_t highest = 0;
+
+    for (OrderID id = 1; id <= LAST; ++id) {
+        table.insert(id, &nodes[id - 1]);
+        if (id > WINDOW) table.erase(id - WINDOW);
+        highest = std::max(highest, table.bytes());
+    }
+
+    EXPECT_LE(highest, MAX_BYTES);
+    EXPECT_EQ(table.find(1), nullptr);
+    for (OrderID id = LAST - WINDOW + 1; id <= LAST; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 1]) << "id " << id;
+}
+
+TEST(OrderTableTest, LongRunOfAscendingIds_MemoryFollowsTheLiveOrders) {
+    constexpr OrderID LAST = 3'000'000;
+    constexpr OrderID WINDOW = 2'000;
+    constexpr OrderID KEEP_EVERY = 5'000;
+    constexpr OrderID CHECK_EVERY = 100'000;
+    constexpr std::size_t PAGE_BYTES = 4096 * sizeof(OrderNode*);
+    // Two pages for the window, four spare, and one for the overflow's room and the directory.
+    // A kept order takes at most four 16-byte slots of the overflow.
+    constexpr std::size_t WINDOW_PAGES = (WINDOW + 4096 - 1) / 4096 + 1;
+    constexpr std::size_t KEPT_BYTES = 64;
+    constexpr std::size_t PAGES = WINDOW_PAGES + 4 + 1;
+
+    OrderTable<> table;
+    // Nodes are reused once their order is erased, so the run does not need 3 million of them
+    Nodes pool(WINDOW + LAST / KEEP_EVERY + 1, makeNode(0));
+    std::vector<std::size_t> freeSlots;
+    for (std::size_t slot = 0; slot < pool.size(); ++slot)
+        freeSlots.push_back(slot);
+    std::vector<std::size_t> slotOfLive(WINDOW);
+    std::size_t kept = 0;
+
+    for (OrderID id = 1; id <= LAST; ++id) {
+        if (id > WINDOW) {
+            OrderID old = id - WINDOW;
+            std::size_t slot = slotOfLive[old % WINDOW];
+            if (old % KEEP_EVERY == 0) {
+                ++kept;
+            } else {
+                table.erase(old);
+                freeSlots.push_back(slot);
+            }
+        }
+
+        std::size_t slot = freeSlots.back();
+        freeSlots.pop_back();
+        pool[slot] = makeNode(id);
+        slotOfLive[id % WINDOW] = slot;
+        table.insert(id, &pool[slot]);
+
+        if (id % CHECK_EVERY == 0) {
+            EXPECT_LE(table.bytes(), PAGES * PAGE_BYTES + KEPT_BYTES * kept) << "id " << id;
+        }
+    }
+}
+
+// --------------------------
 // Copy and move
 // --------------------------
 TEST(OrderTableTest, Traits_CopyIsDeletedAndMoveIsAllowed) {
@@ -463,6 +881,105 @@ TEST(OrderTableTest, MoveAssign_OntoANonEmptyTable_OldEntriesAreGone) {
     EXPECT_EQ(target.find(5), nullptr);
     EXPECT_EQ(target.find(9), &nodes[2]);
     EXPECT_EQ(target.pageCount(), 1u);
+}
+
+TEST(OrderTableTest, MoveConstruct_KeepsOverflowEntries) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+
+    SparseTable moved(std::move(table));
+
+    EXPECT_EQ(moved.overflowSize(), 4u);
+    EXPECT_EQ(moved.find(30), &nodes[14]);
+    moved.erase(30);
+    EXPECT_EQ(moved.find(30), nullptr);
+    EXPECT_EQ(moved.overflowSize(), 3u);
+}
+
+TEST(OrderTableTest, MovedFromWithOverflow_FindsNothingAndWorksAgain) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    insertAll(table, nodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        table.erase(id);
+    SparseTable moved(std::move(table));
+
+    EXPECT_EQ(table.find(30), nullptr);
+    EXPECT_EQ(table.overflowSize(), 0u);
+    EXPECT_EQ(table.pageCount(), 0u);
+
+    OrderNode again = makeNode(5);
+    table.insert(5, &again);
+
+    EXPECT_EQ(table.find(5), &again);
+    EXPECT_EQ(table.find(30), nullptr);
+}
+
+TEST(OrderTableTest, MoveAssign_OntoATableWithAnOverflow_OldOverflowIsGone) {
+    SparseTable target;
+    SparseTable source;
+    Nodes targetNodes = makeNodes(range(16, 32));
+    insertAll(target, targetNodes);
+    for (OrderID id = 16; id <= 27; ++id)
+        target.erase(id);
+    OrderNode other = makeNode(7);
+    source.insert(7, &other);
+
+    target = std::move(source);
+
+    EXPECT_EQ(target.overflowSize(), 0u);
+    EXPECT_EQ(target.find(30), nullptr);
+    EXPECT_EQ(target.find(7), &other);
+}
+
+TEST(OrderTableTest, SelfMoveAssign_LeavesTheTableUnchanged) {
+    SparseTable table;
+    OrderNode a = makeNode(7);
+    table.insert(7, &a);
+    SparseTable& same = table;
+
+    table = std::move(same);
+
+    EXPECT_EQ(table.find(7), &a);
+}
+
+TEST(OrderTableTest, MoveConstruct_KeepsTheBaseOfATrimmedDirectory) {
+    SparseTable table;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(table, nodes, far);
+
+    SparseTable moved(std::move(table));
+
+    EXPECT_EQ(moved.find(30), &nodes[14]);
+    EXPECT_EQ(moved.find(48), &far);
+    EXPECT_EQ(moved.find(5), nullptr);
+    EXPECT_EQ(table.find(48), nullptr);
+
+    OrderNode next = makeNode(64);
+    moved.insert(64, &next);
+
+    EXPECT_EQ(moved.find(64), &next);
+    EXPECT_EQ(moved.find(48), &far);
+}
+
+TEST(OrderTableTest, MoveAssign_OntoATrimmedDirectory_TakesTheOtherBase) {
+    SparseTable target;
+    Nodes nodes = makeNodes(range(16, 32));
+    OrderNode far = makeNode(48);
+    slideFront(target, nodes, far);
+    SparseTable source;
+    OrderNode low = makeNode(3);
+    source.insert(3, &low);
+
+    target = std::move(source);
+
+    EXPECT_EQ(target.find(3), &low);
+    EXPECT_EQ(target.find(30), nullptr);
+    EXPECT_EQ(target.find(48), nullptr);
 }
 
 // --------------------------

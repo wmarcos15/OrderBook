@@ -5,6 +5,7 @@ add_executable(orderbook_tests
     price_levels_test.cpp
     order_queue_test.cpp
     order_table_test.cpp
+    id_map_test.cpp
     pool_test.cpp
     node_pool_test.cpp
     book_config_test.cpp
@@ -56,3 +57,25 @@ target_link_libraries(orderbook_counters_tests
 )
 
 gtest_discover_tests(orderbook_counters_tests)
+
+# The random runs with a small order table, so that its pages move and its overflow is used
+add_executable(orderbook_small_table_tests
+    ${CMAKE_SOURCE_DIR}/src/lib/trade.cpp
+    ${CMAKE_SOURCE_DIR}/src/lib/orderbook.cpp
+    random_test.cpp
+)
+
+target_compile_definitions(orderbook_small_table_tests PRIVATE
+    ORDERBOOK_TABLE_PAGE_SIZE=64
+    ORDERBOOK_TABLE_THRESHOLD=8
+    ORDERBOOK_BENCH_COUNTERS
+)
+
+target_include_directories(orderbook_small_table_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/lib)
+
+target_link_libraries(orderbook_small_table_tests
+    PRIVATE
+    GTest::gtest_main
+)
+
+gtest_discover_tests(orderbook_small_table_tests)
