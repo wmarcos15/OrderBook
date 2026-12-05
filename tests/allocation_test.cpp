@@ -1010,7 +1010,7 @@ TEST(OrderTableAllocationTest, RandomStream_OnlyInsertsFailAndFindMatchesARefere
     EXPECT_GT(erasesThatMove, 0u);
 }
 
-// Every page is empty, so the directory is dropped before it grows to the far page
+// Every page is empty, so the insert drops the whole directory, but making room for the far page fails first
 TEST(OrderTableAllocationTest, FarPageAfterEveryPageEmptied_Fails_LowerIDStillFindsTheOverflow) {
     std::vector<detail::OrderNode> nodes;
     for (OrderID id {16}; id <= 32; ++id)

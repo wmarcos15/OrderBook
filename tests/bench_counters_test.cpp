@@ -137,7 +137,7 @@ TEST_F(BenchCountersTest, LongRunWithAWindowOfOrders_PagesNotFreedStayBounded) {
     constexpr OrderID WINDOW = 3'000;
     constexpr OrderID LAST = 60'000;
     // The window spans at most 2 pages, the newest among them, and up to 4 pages are spare
-    constexpr std::uint64_t MAX_PAGES = 7;
+    constexpr std::uint64_t MAX_PAGES = 6;
     std::uint64_t highest {0};
 
     for (OrderID id {1}; id <= LAST; ++id) {

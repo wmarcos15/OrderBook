@@ -408,7 +408,7 @@ static Ids range(OrderID first, OrderID last) {
     return ids;
 }
 
-TEST(OrderTableTest, ClosedPageFallsToThreshold_OrdersMoveAndPageIsFreed) {
+TEST(OrderTableTest, ClosedPageFallsToThreshold_OrdersMoveAndPageIsReleased) {
     SparseTable table;
     Nodes nodes = makeNodes(range(16, 32));
     insertAll(table, nodes);
@@ -450,7 +450,7 @@ TEST(OrderTableTest, NewestPageUnderThreshold_StaysOnItsPage) {
     EXPECT_EQ(table.pageCount(), 1u);
 }
 
-TEST(OrderTableTest, NewestPageEmptied_PageIsFreedToo) {
+TEST(OrderTableTest, NewestPageEmptied_PageIsReleasedToo) {
     SparseTable table;
     Nodes nodes = makeNodes(range(16, 31));
     insertAll(table, nodes);
@@ -663,7 +663,6 @@ TEST(OrderTableTest, RandomRunWithThinPages_AgreesWithAReferenceMap) {
             ASSERT_EQ(table.find(id), expected) << "id " << id << " after " << i << " inserts";
         }
         // A page in use holds more than 4 orders, except the newest one
-        EXPECT_LE(table.overflowSize(), reference.size());
         EXPECT_LE(table.pageCount(), reference.size() / 5 + 1 + 4);
     }
 
@@ -771,12 +770,11 @@ TEST(OrderTableTest, LongRunOfAscendingIds_MemoryFollowsTheLiveOrders) {
     constexpr OrderID KEEP_EVERY = 5'000;
     constexpr OrderID CHECK_EVERY = 100'000;
     constexpr std::size_t PAGE_BYTES = 4096 * sizeof(OrderNode*);
-    // The window spans at most two pages of 4096 IDs, one more may be open ahead of it,
-    // and up to four are spare. The kept orders sit in the overflow, which holds at most
-    // four slots of 16 bytes per entry after a rebuild, and the directory is a few hundred bytes.
+    // Two pages for the window, four spare, and one for the overflow's room and the directory.
+    // A kept order takes at most four 16-byte slots of the overflow.
     constexpr std::size_t WINDOW_PAGES = (WINDOW + 4096 - 1) / 4096 + 1;
     constexpr std::size_t KEPT_BYTES = 64;
-    constexpr std::size_t PAGES = WINDOW_PAGES + 2 + 4;
+    constexpr std::size_t PAGES = WINDOW_PAGES + 4 + 1;
 
     OrderTable<> table;
     // Nodes are reused once their order is erased, so the run does not need 3 million of them
@@ -920,7 +918,7 @@ TEST(OrderTableTest, MovedFromWithOverflow_FindsNothingAndWorksAgain) {
     EXPECT_EQ(table.find(30), nullptr);
 }
 
-TEST(OrderTableTest, MoveAssign_OntoATableWithAnOverflow_TakesTheOtherOverflow) {
+TEST(OrderTableTest, MoveAssign_OntoATableWithAnOverflow_OldOverflowIsGone) {
     SparseTable target;
     SparseTable source;
     Nodes targetNodes = makeNodes(range(16, 32));

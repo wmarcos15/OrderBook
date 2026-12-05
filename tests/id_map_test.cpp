@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 #include <cstddef>
-#include <cstdint>
 #include <random>
 #include <unordered_map>
 #include <utility>
@@ -165,6 +164,7 @@ TEST(IDMapTest, Erase_MiddleOfARunThatWraps_TheRestStayFindable) {
 
     map.erase(ids[1]);
 
+    EXPECT_EQ(map.find(ids[1]), nullptr);
     EXPECT_EQ(map.find(ids[0]), &nodes[0]);
     EXPECT_EQ(map.find(ids[2]), &nodes[2]);
     EXPECT_EQ(map.find(ids[3]), &nodes[3]);
@@ -197,7 +197,6 @@ TEST(IDMapTest, Fit_Grows_KeepsEveryEntry) {
     map.fit(100);
     for (std::size_t i = 0; i < 50; ++i) map.insert(ids[i], &nodes[i]);
 
-    map.fit(100);
     map.fit(1'000);
 
     EXPECT_EQ(map.capacity(), 2'048u);
