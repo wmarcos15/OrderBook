@@ -9,6 +9,7 @@
 #include <span>
 #include <stdexcept>
 #include <utility>
+#include "orderbook/detail/bench_counters.hpp"
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
 #include "feed_copy.hpp"
@@ -33,6 +34,8 @@ struct RunCounts {
     Price lowestMiddle {0};
     Price highestMiddle {0};
     std::int64_t travelled {0};
+    std::uint64_t tableMoves {0};
+    std::uint64_t overflowHits {0};
 };
 
 // Owners 1 to OWNERS, so that some trades would be with themselves
@@ -64,6 +67,9 @@ private:
     Price trend_ {1};
     std::optional<BookCopy> copy_;
     std::size_t applied_ {0};
+#ifdef ORDERBOOK_BENCH_COUNTERS
+    detail::BenchCounters countersBefore_ {detail::benchCounters};
+#endif
 
     template<typename Number>
     Number pick(Number from, Number to) {
@@ -327,6 +333,11 @@ public:
             }
             if (::testing::Test::HasFatalFailure()) return;
         }
+
+#ifdef ORDERBOOK_BENCH_COUNTERS
+        counts_.tableMoves = detail::benchCounters.tableMoves - countersBefore_.tableMoves;
+        counts_.overflowHits = detail::benchCounters.overflowHits - countersBefore_.overflowHits;
+#endif
     }
 
     const RunCounts& counts() const {
@@ -526,3 +537,27 @@ TEST(RandomTest, FeedOnWithAWindowOf64AndSelfTrades_CopyMatchesTheBook) {
     EXPECT_GT(run.counts().cancelledNewest, 200u);
     EXPECT_GT(run.counts().cancelledOldest, 200u);
 }
+
+#ifdef ORDERBOOK_BENCH_COUNTERS
+// --------------------------
+// With small pages in the order table
+// --------------------------
+// Only in the binary built with pages of 64 IDs that move at 8 orders
+TEST(RandomSmallTableTest, ClusterAndFarOutliers_PagesMoveAndOrdersAreFoundInTheOverflow) {
+    RandomRun run({BookConfig {1, 1, 100'000}, 15, 400, 0, 12345});
+
+    run.run();
+
+    EXPECT_GT(run.counts().tableMoves, 100u);
+    EXPECT_GT(run.counts().overflowHits, 300u);
+}
+
+TEST(RandomSmallTableTest, WindowOf64WithADrift_PagesMoveAndOrdersAreFoundInTheOverflow) {
+    RandomRun run({BookConfig {1, 1, 10'000'000, SelfTradePolicy::cancelNewest, 64}, 15, 400, 0, 31337, false, 100});
+
+    run.run();
+
+    EXPECT_GT(run.counts().tableMoves, 100u);
+    EXPECT_GT(run.counts().overflowHits, 300u);
+}
+#endif
