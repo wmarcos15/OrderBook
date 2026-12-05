@@ -40,9 +40,6 @@ add_bench_lib(bench_lib_main_labels main-labels "labels"
     ORDERBOOK_BENCH_COUNTERS
     BENCH_LABELS
 )
-add_bench_lib(bench_lib_main_feed main-feed "feed"
-    BENCH_FEED
-)
 
 add_executable(bench_lib_tests
     ${BENCH_LIB_SOURCES}
@@ -104,11 +101,10 @@ target_link_libraries(bench_lib_labels_tests
 
 gtest_discover_tests(bench_lib_labels_tests TEST_PREFIX bench_lib_labels.)
 
-# The same tests with the feed on, as in the feed library
+# Only the engine and the feed tests: the adapter differs with the feed on, so it cannot share a binary
 add_executable(bench_lib_feed_tests
-    ${BENCH_LIB_SOURCES}
     ${ENGINE_SOURCES}
-    ${BENCH_LIB_TEST_SOURCES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/feed/adapter_feed_test.cpp
 )
 
 target_include_directories(bench_lib_feed_tests PRIVATE
