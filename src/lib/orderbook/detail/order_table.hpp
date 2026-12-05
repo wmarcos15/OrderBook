@@ -24,7 +24,8 @@
 namespace orderbook::detail {
 
 // Finds an order by its ID without hashing: the ID says the page and the slot.
-// A page that is not the newest and has Threshold orders or fewer left hands them to an overflow map and is freed.
+// A page that is not the newest and has Threshold orders or fewer left hands them to an overflow map
+// and gives its page up.
 // The directory drops its empty entries from the front, so it starts at the oldest page in use.
 // The table owns the pages but not the orders, which live in the pool.
 template<std::size_t PageSize = 4096, std::uint32_t Threshold = PageSize / 128>
@@ -91,6 +92,7 @@ private:
         if (index == front_) skipEmptyFront();
     }
 
+    // Out of line, so that erase stays small enough to be inlined where orders leave the book
     [[gnu::noinline]] void eraseFromOverflow(OrderID id) noexcept {
         overflow_.erase(id);
         ORDERBOOK_COUNT(overflowHits, 1);
@@ -115,10 +117,9 @@ private:
 
         // Every entry of the front is empty, so nothing is lost when it is dropped
         std::size_t dropped = (index >= oldSize && front_ >= oldSize / 2) ? front_ : 0;
-        if (index >= oldSize) {
-            std::size_t needed = index + 1 - dropped;
-            if (needed > directory_.capacity()) directory_.reserve(std::max(needed, 2 * directory_.capacity()));
-        }
+        std::size_t needed = index + 1 - dropped;
+        // Doubles as resize would, so that the directory is not copied at every page
+        if (needed > directory_.capacity()) directory_.reserve(std::max(needed, 2 * directory_.capacity()));
 
         // Nothing throws from here
         if (index >= oldSize) {

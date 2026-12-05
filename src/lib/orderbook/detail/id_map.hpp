@@ -124,11 +124,10 @@ public:
     // Room for needed entries, or a smaller table if it is far too big. Nothing changes if it throws.
     void fit(std::size_t needed) {
         needed = std::max(needed, size_);
-        std::size_t target = capacityFor(needed);
 
         bool tooSmall = needed > capacity_ / 2;
         bool farTooBig = capacity_ > MIN_SHRINK_CAPACITY && capacity_ > SHRINK_FACTOR * needed;
-        if (tooSmall || farTooBig) rebuild(target);
+        if (tooSmall || farTooBig) rebuild(capacityFor(needed));
     }
 };
 
