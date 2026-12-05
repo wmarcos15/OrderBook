@@ -563,8 +563,8 @@ bool Generator::cancel(bool buy, Event& event) {
 
     Price price = order->getPrice();
     Qty newQty = remaining - removed;
-    auto result = book_->modifyOrder(id, price, newQty);
-    if (!result || result->orderID != id)
+    orderbook::OrderResult result = book_->modifyOrder(id, price, newQty);
+    if (result.state == orderbook::OrderState::rejected || result.orderID != id)
         throw std::logic_error("a partial cancel changed the order");
 
     event.oldQty = remaining;
@@ -594,8 +594,8 @@ bool Generator::replace(bool buy, Event& event) {
     if (price == oldPrice) return false;
 
     OrderID newID = nextID_;
-    auto result = book_->modifyOrder(id, price, qty);
-    if (!result || result->orderID != newID || !result->trades.empty())
+    orderbook::OrderResult result = book_->modifyOrder(id, price, qty);
+    if (result.state == orderbook::OrderState::rejected || result.orderID != newID || !result.trades.empty())
         throw std::logic_error("a replace did not give a new resting order");
     ++nextID_;
 
@@ -1052,7 +1052,7 @@ bool verifyReplay(const std::string& path, std::string& problem) {
     auto apply = [&](const bench_record& record, std::uint64_t index, bool timed) {
         bool sell = (record.flags & BENCH_FLAG_SELL) != 0;
         Side side = sell ? Side::sell : Side::buy;
-        orderbook::OrderResult result {0, {}};
+        orderbook::OrderResult result {.orderID = 0};
         Quantity filled {0};
 
         switch (record.op) {
@@ -1067,12 +1067,12 @@ bool verifyReplay(const std::string& path, std::string& problem) {
                 else book.cancelOrder(record.id);
                 return;
             case BENCH_OP_MODIFY: {
-                std::optional<orderbook::OrderResult> modified = book.modifyOrder(record.id, record.price, record.qty);
-                if (!modified) {
-                    mismatch.note("modify of an unknown order", index);
+                result = book.modifyOrder(record.id, record.price, record.qty);
+                if (result.state == orderbook::OrderState::rejected) {
+                    mismatch.note(result.rejectReason == orderbook::RejectReason::unknownOrder
+                        ? "modify of an unknown order" : "modify rejected", index);
                     return;
                 }
-                result = *modified;
                 OrderID expected = (record.flags & BENCH_FLAG_NEW_ID) ? nextID : record.id;
                 if (result.orderID != expected) mismatch.note("wrong id", index);
                 break;

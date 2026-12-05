@@ -1155,17 +1155,19 @@ bool verifyReplay(const std::string& path, std::string& message) {
                 if (book.getOrder(record.id) == nullptr) return fail("cancel of an order that is not there");
                 book.cancelOrder(record.id);
             } else if (record.op == BENCH_OP_MODIFY) {
-                std::optional<orderbook::OrderResult> result = book.modifyOrder(record.id, record.price, record.qty);
-                if (!result) return fail("modify of an order that is not there");
+                orderbook::OrderResult result = book.modifyOrder(record.id, record.price, record.qty);
+                if (result.rejectReason == orderbook::RejectReason::unknownOrder)
+                    return fail("modify of an order that is not there");
+                if (result.state == orderbook::OrderState::rejected) return fail("modify rejected");
 
                 u64 expected = (record.flags & BENCH_FLAG_NEW_ID) ? nextID[record.book]++ : record.id;
                 u64 filled {0};
-                for (const orderbook::Trade& trade : result->trades) filled += trade.quantity;
+                for (const orderbook::Trade& trade : result.trades) filled += trade.quantity;
 
-                if (result->orderID != expected)
-                    return fail("the ID is " + std::to_string(result->orderID) + ", expected " + std::to_string(expected));
+                if (result.orderID != expected)
+                    return fail("the ID is " + std::to_string(result.orderID) + ", expected " + std::to_string(expected));
                 if (filled != 0) return fail("a modify traded");
-                term = result->orderID;
+                term = result.orderID;
             } else {
                 return fail("unknown op");
             }

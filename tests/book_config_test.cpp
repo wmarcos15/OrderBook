@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <limits>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include "orderbook/orderbook.hpp"
@@ -149,7 +148,7 @@ TEST(BookConfigTest, AddOrder_TickAlone_AcceptsTheFirstTick) {
     OrderBook book(BookConfig {.tickSize = 7});
 
     EXPECT_NO_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, 7, 10));
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, 1, 10), std::invalid_argument);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, 1, 10), RejectReason::priceBelowMinimum);
 }
 
 // With the band on the tick, so that only the check of the tick can reject it
@@ -190,7 +189,7 @@ TEST(BookConfigTest, AddOrder_PriceOnTick_Rests) {
     }
 }
 
-TEST(BookConfigTest, AddOrder_IllegalPrice_ThrowsAndLeavesNoTrace) {
+TEST(BookConfigTest, AddOrder_IllegalPrice_IsRejectedAndLeavesNoTrace) {
     OrderBook book(tick5Config());
     OrderID id = book.addOrder(BUYER, OrderType::GTC, Side::buy, 500, 10).orderID;
     Snapshot before = snapshotOf(book);
@@ -198,20 +197,19 @@ TEST(BookConfigTest, AddOrder_IllegalPrice_ThrowsAndLeavesNoTrace) {
     for (Price price : {503, 99, 95, 5, 0, -5, 1'001, 1'005, 2'000}) // off tick, below, above
         for (Side side : {Side::buy, Side::sell})
             for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
-                EXPECT_THROW(book.addOrder(ownerOf(side), type, side, price, 10), std::invalid_argument)
-                    << "price " << price;
+                expectOrderRejected(book.addOrder(ownerOf(side), type, side, price, 10), rejectionFor(book, price));
 
     EXPECT_EQ(snapshotOf(book), before);
     EXPECT_EQ(book.addOrder(BUYER, OrderType::GTC, Side::buy, 505, 10).orderID, id + 1);
 }
 
-TEST(BookConfigTest, ModifyOrder_IllegalPrice_ThrowsAndLeavesTheOrderAlone) {
+TEST(BookConfigTest, ModifyOrder_IllegalPrice_IsRejectedAndLeavesTheOrderAlone) {
     OrderBook book(tick5Config());
     OrderID id = book.addOrder(SELLER, OrderType::GTC, Side::sell, 500, 100).orderID;
     Snapshot before = snapshotOf(book);
 
     for (Price price : {503, 95, 0, 1'005})
-        EXPECT_THROW(book.modifyOrder(id, price, 100), std::invalid_argument) << "price " << price;
+        expectOrderRejected(book.modifyOrder(id, price, 100), rejectionFor(book, price), id);
 
     ASSERT_NE(book.getOrder(id), nullptr);
     EXPECT_EQ(book.getOrder(id)->getPrice(), 500);
@@ -219,8 +217,8 @@ TEST(BookConfigTest, ModifyOrder_IllegalPrice_ThrowsAndLeavesTheOrderAlone) {
     EXPECT_EQ(snapshotOf(book), before);
 }
 
-TEST(BookConfigTest, ModifyOrder_UnknownIDWithIllegalPrice_ReturnsNullopt) {
+TEST(BookConfigTest, ModifyOrder_UnknownIDWithIllegalPrice_IsRejectedAsUnknown) {
     OrderBook book(tick5Config());
 
-    EXPECT_EQ(book.modifyOrder(42, 503, 100), std::nullopt);
+    expectOrderRejected(book.modifyOrder(42, 503, 100), RejectReason::unknownOrder, 42);
 }

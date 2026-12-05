@@ -132,10 +132,21 @@ TYPED_TEST(MovedBookTest, Source_LegalPriceAndZeroQuantity_ThrowsLogicError) {
     expectLogicErrorOnly([&] { this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, LEGAL_PRICE, 0); });
 }
 
-TYPED_TEST(MovedBookTest, Source_IllegalPriceOrQuantity_StillThrowsInvalidArgument) {
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 0, 10), std::invalid_argument);
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, -1, 10), std::invalid_argument);
-    EXPECT_THROW(this->source_.addMarketOrder(BUYER, Side::buy, 0), std::invalid_argument);
+TYPED_TEST(MovedBookTest, Source_IllegalPrice_IsRejected) {
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 0, 10), RejectReason::priceBelowMinimum);
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, -1, 10), RejectReason::priceBelowMinimum);
+}
+
+TYPED_TEST(MovedBookTest, Source_MarketOrderOfZero_IsRejectedNotThrown) {
+    for (Side side : {Side::buy, Side::sell})
+        expectOrderRejected(this->source_.addMarketOrder(ownerOf(side), side, 0), RejectReason::zeroQuantity);
+
+    expectEmptyBook(this->source_);
+}
+
+TYPED_TEST(MovedBookTest, Source_IllegalPriceAndZeroQuantity_ReportsThePrice) {
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 0, 0), RejectReason::priceBelowMinimum);
+    expectOrderRejected(this->source_.addOrder(SELLER, OrderType::IOC, Side::sell, -1, 0), RejectReason::priceBelowMinimum);
 }
 
 TYPED_TEST(MovedBookTest, Source_MarketOrder_ThrowsLogicError) {
@@ -147,18 +158,25 @@ TYPED_TEST(MovedBookTest, Source_MarketOrder_ThrowsLogicError) {
 
 TYPED_TEST(MovedBookTest, Source_CancelOrder_HasNoEffect) {
     for (OrderID id : {this->firstBid_, this->secondBid_, this->ask_})
-        this->source_.cancelOrder(id);
+        expectOrderRejected(this->source_.cancelOrder(id), RejectReason::unknownOrder, id);
 
     expectEmptyBook(this->source_);
     this->expectTargetHoldsEverything();
 }
 
-TYPED_TEST(MovedBookTest, Source_ModifyOrder_ReturnsNullopt) {
-    EXPECT_EQ(this->source_.modifyOrder(this->firstBid_, 98, 50), std::nullopt);
-    EXPECT_EQ(this->source_.modifyOrder(this->firstBid_, 99, 10), std::nullopt);
-    EXPECT_EQ(this->source_.modifyOrder(this->ask_, 102, 20), std::nullopt);
-    EXPECT_EQ(this->source_.modifyOrder(this->ask_, 101, 5), std::nullopt);
+TYPED_TEST(MovedBookTest, Source_ModifyOrder_IsRejectedAsUnknown) {
+    expectOrderRejected(this->source_.modifyOrder(this->firstBid_, 98, 50), RejectReason::unknownOrder, this->firstBid_);
+    expectOrderRejected(this->source_.modifyOrder(this->firstBid_, 99, 10), RejectReason::unknownOrder, this->firstBid_);
+    expectOrderRejected(this->source_.modifyOrder(this->ask_, 102, 20), RejectReason::unknownOrder, this->ask_);
+    expectOrderRejected(this->source_.modifyOrder(this->ask_, 101, 5), RejectReason::unknownOrder, this->ask_);
     this->expectTargetHoldsEverything();
+}
+
+TYPED_TEST(MovedBookTest, Source_ModifyOrderOfAnUnknownIDAtALegalPrice_IsRejectedNotThrown) {
+    for (OrderID id : {0, 999})
+        expectOrderRejected(this->source_.modifyOrder(id, LEGAL_PRICE, 10), RejectReason::unknownOrder, id);
+
+    expectEmptyBook(this->source_);
 }
 
 // --------------------------
@@ -197,13 +215,14 @@ TYPED_TEST(MovedBookTest, Target_AfterTouchingTheSource_CanMatch) {
 TYPED_TEST(MovedBookTest, Target_AfterTouchingTheSource_CanCancelAndModify) {
     this->touchSource();
 
-    this->target_->cancelOrder(this->firstBid_);
-    auto reduced = this->target_->modifyOrder(this->secondBid_, 99, 10);
-    auto moved = this->target_->modifyOrder(this->ask_, 102, 20);
+    OrderResult cancelled = this->target_->cancelOrder(this->firstBid_);
+    OrderResult reduced = this->target_->modifyOrder(this->secondBid_, 99, 10);
+    OrderResult moved = this->target_->modifyOrder(this->ask_, 102, 20);
 
-    ASSERT_TRUE(reduced.has_value());
-    EXPECT_EQ(reduced->orderID, this->secondBid_);
-    ASSERT_TRUE(moved.has_value());
+    EXPECT_EQ(cancelled.state, OrderState::cancelled);
+    EXPECT_EQ(reduced.orderID, this->secondBid_);
+    EXPECT_NE(reduced.state, OrderState::rejected);
+    EXPECT_NE(moved.state, OrderState::rejected);
     EXPECT_EQ(this->target_->getOrder(this->firstBid_), nullptr);
     EXPECT_EQ(levelsOf(*this->target_, Side::buy), (Levels {{99, 10, 1}}));
     EXPECT_EQ(levelsOf(*this->target_, Side::sell), (Levels {{102, 20, 1}}));
@@ -259,8 +278,67 @@ TEST(MovedBookConfigTest, OntoABookWithAnotherBand_TakesTheBandOfTheSource) {
     EXPECT_EQ(target.getBookConfig().maxPrice, 200);
     EXPECT_EQ(levelsOf(target, Side::buy), (Levels {{15, 10, 1}}));
     EXPECT_EQ(target.getBestAsk(), nullptr);
-    EXPECT_THROW(target.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), std::invalid_argument);
-    EXPECT_THROW(target.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), std::invalid_argument);
+    expectOrderRejected(target.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), RejectReason::priceOffTick);
+    expectOrderRejected(target.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), RejectReason::priceAboveMaximum);
+}
+
+// --------------------------
+// A book with a tick above one, moved from
+// --------------------------
+template<typename Mover>
+class MovedTickBookTest : public ::testing::Test {
+protected:
+    OrderBook source_ {BookConfig {5, 10, 200}};
+    std::optional<OrderBook> target_;
+
+    void SetUp() override {
+        Mover::apply(source_, target_);
+    }
+};
+
+TYPED_TEST_SUITE(MovedTickBookTest, MoveKinds);
+
+TYPED_TEST(MovedTickBookTest, Source_PriceBelowMinimum_IsRejectedForEveryTypeAndSide) {
+    for (Side side : {Side::buy, Side::sell})
+        for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
+            for (Price price : {5, 0, -5})
+                expectOrderRejected(this->source_.addOrder(ownerOf(side), type, side, price, 10), RejectReason::priceBelowMinimum);
+
+    expectEmptyBook(this->source_);
+}
+
+TYPED_TEST(MovedTickBookTest, Source_PriceAboveMaximum_IsRejectedForEveryTypeAndSide) {
+    for (Side side : {Side::buy, Side::sell})
+        for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
+            for (Price price : {205, 1'000, MAX_PRICE})
+                expectOrderRejected(this->source_.addOrder(ownerOf(side), type, side, price, 10), RejectReason::priceAboveMaximum);
+
+    expectEmptyBook(this->source_);
+}
+
+TYPED_TEST(MovedTickBookTest, Source_PriceOffTick_IsRejectedForEveryTypeAndSide) {
+    for (Side side : {Side::buy, Side::sell})
+        for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
+            for (Price price : {11, 99, 199})
+                expectOrderRejected(this->source_.addOrder(ownerOf(side), type, side, price, 10), RejectReason::priceOffTick);
+
+    expectEmptyBook(this->source_);
+}
+
+TYPED_TEST(MovedTickBookTest, Source_LegalPrice_StillThrowsLogicError) {
+    for (Side side : {Side::buy, Side::sell})
+        for (OrderType type : {OrderType::GTC, OrderType::IOC, OrderType::FOK})
+            for (Price price : {10, LEGAL_PRICE, 200})
+                expectLogicErrorOnly([&] { this->source_.addOrder(ownerOf(side), type, side, price, 10); });
+
+    expectEmptyBook(this->source_);
+}
+
+TYPED_TEST(MovedTickBookTest, Source_ModifyOrder_IsRejectedAsUnknownAtAnyPrice) {
+    for (Price price : {0, 11, 100, 1'000})
+        expectOrderRejected(this->source_.modifyOrder(1, price, 10), RejectReason::unknownOrder, 1);
+
+    expectEmptyBook(this->source_);
 }
 
 // --------------------------
@@ -294,8 +372,8 @@ TYPED_TEST(MovedBookTest, FreshBookAssigned_WorksAndLeavesTheTargetAlone) {
 TYPED_TEST(MovedBookTest, FreshBookAssigned_WithAnotherConfig_UsesTheNewBand) {
     this->source_ = OrderBook(BookConfig {5, 10, 200});
 
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), std::invalid_argument);
-    EXPECT_THROW(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), std::invalid_argument);
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 12, 10), RejectReason::priceOffTick);
+    expectOrderRejected(this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 205, 10), RejectReason::priceAboveMaximum);
     this->source_.addOrder(BUYER, OrderType::GTC, Side::buy, 15, 10);
     EXPECT_EQ(this->source_.getLevelQuantity(Side::buy, 15), 10u);
     EXPECT_EQ(this->source_.getBookConfig().tickSize, 5);
@@ -376,7 +454,7 @@ TYPED_TEST(MovedWindowBookTest, Source_FarLevelsAreGone_QueriesReturnZeroAndOrde
 
 TYPED_TEST(MovedWindowBookTest, Source_CancelAndModifyOfFarOrders_DoNothing) {
     this->source_.cancelOrder(this->bidFar_);
-    EXPECT_EQ(this->source_.modifyOrder(this->askFar_, 9'000'005, 10), std::nullopt);
+    expectOrderRejected(this->source_.modifyOrder(this->askFar_, 9'000'005, 10), RejectReason::unknownOrder, this->askFar_);
 
     this->expectTargetHoldsEverything();
 }

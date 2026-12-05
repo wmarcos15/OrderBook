@@ -315,6 +315,33 @@ TEST_P(PriceLevelsTest, Fill_InsideTheWindow_ComesOffTheLevel) {
 }
 
 // --------------------------
+// Reduce
+// --------------------------
+TEST_P(PriceLevelsTest, Reduce_SeveralTimesOutside_EachComesOffTheLevelAndTheCountStays) {
+    OrderNode* node = addNode(side_, 100, 100);
+    addNode(side_, 100, 20);
+
+    PriceLevels::reduce(node, 30);
+    expectLevel(side_, 100, {1, 2}, 90);
+    EXPECT_EQ(node->order.getRemainingQuantity(), 70u);
+    EXPECT_EQ(node->order.getStartQuantity(), 70u);
+
+    PriceLevels::reduce(node, 55);
+    expectLevel(side_, 100, {1, 2}, 35);
+    EXPECT_EQ(node->order.getRemainingQuantity(), 15u);
+    EXPECT_EQ(node->order.getStartQuantity(), 15u);
+}
+
+TEST_P(PriceLevelsTest, Reduce_InsideTheWindow_ComesOffTheLevel) {
+    OrderNode* node = addNode(side_, FIRST + 3, 100);
+
+    PriceLevels::reduce(node, 40);
+
+    expectLevel(side_, FIRST + 3, {1}, 60);
+    EXPECT_EQ(node->order.getStartQuantity(), 60u);
+}
+
+// --------------------------
 // Remove outside
 // --------------------------
 TEST_P(PriceLevelsTest, Remove_EachOfThreeOutside_OthersKeepTheirOrder) {

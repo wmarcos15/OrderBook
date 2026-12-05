@@ -62,10 +62,17 @@ TEST(Adapter, RandomOps_MatchTheEngine_IDsFillsAndBestPrices) {
             bool moved = adapter.modify(id, price, qty, got);
             auto want = engine.modifyOrder(id, price, qty);
 
+#if BENCH_API >= 4
+            ASSERT_EQ(moved, want.state != orderbook::OrderState::rejected);
+            if (moved) {
+                ASSERT_EQ(got.id, want.orderID);
+                ASSERT_EQ(got.trades, want.trades.size());
+#else
             ASSERT_EQ(moved, want.has_value());
             if (moved) {
                 ASSERT_EQ(got.id, want->orderID);
                 ASSERT_EQ(got.trades, want->trades.size());
+#endif
                 ids.push_back(got.id);
             }
         }
@@ -112,11 +119,82 @@ TEST(Adapter, Modify_UnknownID_ReturnsFalse) {
     EXPECT_FALSE(adapter.modify(77, 10, 1, out));
 }
 
+#if BENCH_API >= 4
+TEST(Adapter, Modify_PriceOutsideTheBand_Throws) {
+    bench::Book adapter(makeConfig(100, 200));
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 201, 5, out), std::invalid_argument);
+    EXPECT_THROW(adapter.modify(id, 99, 5, out), std::invalid_argument);
+}
+
+TEST(Adapter, Modify_PriceOffTheTick_Throws) {
+    bench::Book adapter({5, 100, 200, 4'096});
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 151, 5, out), std::invalid_argument);
+}
+
+TEST(Adapter, Modify_ZeroQuantity_Throws) {
+    bench::Book adapter(makeConfig(100, 200));
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 150, 0, out), std::invalid_argument);
+}
+
+TEST(Adapter, Modify_Rejected_LeavesTheOrderAndUsesNoID) {
+    bench::Book adapter(makeConfig(100, 200));
+    std::uint64_t id = adapter.add(1, false, false, 150, 5).id;
+    bench::AddResult out;
+
+    EXPECT_THROW(adapter.modify(id, 201, 5, out), std::invalid_argument);
+    EXPECT_THROW(adapter.modify(id, 150, 0, out), std::invalid_argument);
+
+    EXPECT_EQ(adapter.size(), 1u);
+    EXPECT_EQ(adapter.levelQty(false, 150), 5u);
+    EXPECT_EQ(adapter.add(1, false, false, 150, 1).id, id + 1);
+}
+
+TEST(Adapter, Modify_UnknownIDWithABadPriceOrQuantity_ReturnsFalse) {
+    bench::Book adapter(makeConfig(100, 200));
+    bench::AddResult out;
+
+    EXPECT_FALSE(adapter.modify(77, 201, 5, out));
+    EXPECT_FALSE(adapter.modify(77, 150, 0, out));
+}
+#endif
+
 TEST(Adapter, Add_PriceOutsideTheBand_Throws) {
     bench::Book adapter(makeConfig(100, 200));
 
     EXPECT_THROW(adapter.add(1, false, false, 201, 1), std::invalid_argument);
     EXPECT_THROW(adapter.add(1, false, false, 99, 1), std::invalid_argument);
+}
+
+TEST(Adapter, Add_PriceOffTheTick_Throws) {
+    bench::Book adapter({5, 100, 200, 4'096});
+
+    EXPECT_THROW(adapter.add(1, false, false, 101, 1), std::invalid_argument);
+    EXPECT_THROW(adapter.add(1, true, true, 199, 1), std::invalid_argument);
+}
+
+TEST(Adapter, Add_ZeroQuantity_Throws) {
+    bench::Book adapter(makeConfig(100, 200));
+
+    EXPECT_THROW(adapter.add(1, false, false, 150, 0), std::invalid_argument);
+}
+
+TEST(Adapter, Add_RejectedOrder_UsesNoIDAndLeavesTheBookEmpty) {
+    bench::Book adapter(makeConfig(100, 200));
+
+    EXPECT_THROW(adapter.add(1, false, false, 201, 1), std::invalid_argument);
+    EXPECT_THROW(adapter.add(1, false, false, 150, 0), std::invalid_argument);
+
+    EXPECT_EQ(adapter.size(), 0u);
+    EXPECT_EQ(adapter.add(1, false, false, 150, 1).id, 1u);
 }
 
 TEST(Adapter, Constructor_JobThatDoesNotFit_ThrowsBeforeBuilding) {
@@ -142,10 +220,10 @@ TEST(Fits, Window65536_IsAccepted) {
     EXPECT_TRUE(bench::fits(makeConfig(1, 1'000, 65'536), reason));
 }
 
-TEST(Fits, Window262144_IsAcceptedOnApi3) {
+TEST(Fits, Window262144_IsAcceptedFromApi3) {
     std::string reason;
 
-    EXPECT_EQ(bench::fits(makeConfig(1, 1'000, 262'144), reason), BENCH_API == 3);
+    EXPECT_EQ(bench::fits(makeConfig(1, 1'000, 262'144), reason), BENCH_API >= 3);
 }
 
 TEST(Fits, WindowNotAPowerOfTwo_IsRefused) {
@@ -311,15 +389,45 @@ TEST(TestHost, Outputs_AreCaptured) {
 }
 
 // --------------------------
+// Feed
+// --------------------------
+#ifdef BENCH_FEED
+TEST(AdapterFeed, Trade_LeavesTheBufferEmpty) {
+    bench::Book adapter(makeConfig(900, 1'100));
+    ASSERT_TRUE(adapter.feedOn());
+
+    adapter.add(1, false, true, 1'000, 10);
+    bench::AddResult result = adapter.add(2, false, false, 1'000, 4);
+
+    ASSERT_EQ(result.trades, 1u);
+    EXPECT_EQ(adapter.pendingEvents(), 0u);
+
+    adapter.cancel(1);
+    EXPECT_EQ(adapter.pendingEvents(), 0u);
+}
+
+TEST(AdapterFeed, Modify_LeavesTheBufferEmpty) {
+    bench::Book adapter(makeConfig(900, 1'100));
+    ASSERT_TRUE(adapter.feedOn());
+    std::uint64_t id = adapter.add(1, false, false, 1'000, 10).id;
+    bench::AddResult out;
+
+    ASSERT_TRUE(adapter.modify(id, 1'010, 10, out));
+
+    EXPECT_EQ(adapter.pendingEvents(), 0u);
+}
+#endif
+
+// --------------------------
 // Library info
 // --------------------------
 
-TEST(Info, MainLibrary_ReportsApi3WithAllCapabilities) {
+TEST(Info, MainLibrary_ReportsApi4WithAllCapabilities) {
     const bench_info* info = bench_lib_info();
 
     ASSERT_NE(info, nullptr);
     EXPECT_EQ(info->abi, static_cast<std::uint32_t>(BENCH_ABI_VERSION));
-    EXPECT_EQ(std::string(info->api), "3");
+    EXPECT_EQ(std::string(info->api), "4");
     EXPECT_EQ(info->max_window, 262'144u);
     EXPECT_EQ(info->caps & (BENCH_CAP_OWNERS | BENCH_CAP_DEPTH | BENCH_CAP_WINDOW),
             static_cast<std::uint32_t>(BENCH_CAP_OWNERS | BENCH_CAP_DEPTH | BENCH_CAP_WINDOW));

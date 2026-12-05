@@ -30,7 +30,7 @@ const bench_info INFO = {
     BENCH_LIB_FLAGS,
     bench::CAPS | LABEL_CAP,
     bench::MAX_BAND_PRICES,
-    BENCH_API == 3 ? bench::MAX_WINDOW : 0
+    BENCH_API >= 3 ? bench::MAX_WINDOW : 0
 };
 
 } // namespace

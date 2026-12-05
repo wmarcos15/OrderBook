@@ -22,8 +22,11 @@ protected:
         OrderResult result = add(OrderType::FOK, side_, price, quantity);
 
         EXPECT_TRUE(result.trades.empty());
-        EXPECT_EQ(result.status, OrderStatus::ok);
-        EXPECT_TRUE(result.cancelledOrders.empty());
+        EXPECT_EQ(result.state, OrderState::cancelled);
+        EXPECT_EQ(result.cancelReason, CancelReason::fillOrKill);
+        EXPECT_EQ(result.filledQuantity, 0u);
+        EXPECT_EQ(result.restingQuantity, 0u);
+        EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
         EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
         EXPECT_EQ(snapshotOf(book_), before);
     }

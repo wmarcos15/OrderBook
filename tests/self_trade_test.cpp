@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <optional>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
 #include "test_utils.hpp"
@@ -35,18 +34,19 @@ protected:
     }
 
     static void expectCancelledNewest(const OrderResult& result) {
-        EXPECT_EQ(result.status, OrderStatus::selfTradeCancelledNewest);
-        EXPECT_TRUE(result.cancelledOrders.empty());
+        EXPECT_EQ(result.state, OrderState::cancelled);
+        EXPECT_EQ(result.cancelReason, CancelReason::selfTrade);
+        EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
     }
 
     static void expectCancelledOldest(const OrderResult& result, const IDs& cancelled) {
-        EXPECT_EQ(result.status, OrderStatus::selfTradeCancelledOldest);
-        EXPECT_EQ(result.cancelledOrders, cancelled);
+        EXPECT_NE(result.cancelReason, CancelReason::selfTrade);
+        EXPECT_EQ(result.selfTradeCancelledIDs, cancelled);
     }
 
     static void expectNoSelfTrade(const OrderResult& result) {
-        EXPECT_EQ(result.status, OrderStatus::ok);
-        EXPECT_TRUE(result.cancelledOrders.empty());
+        EXPECT_NE(result.cancelReason, CancelReason::selfTrade);
+        EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
     }
 };
 
@@ -96,7 +96,7 @@ TEST(SelfTradePolicyTest, CustomDefault_AppliedWhenMatching) {
 
     OrderResult result = book.addOrder(OWNER, OrderType::GTC, Side::buy, 100, 75);
 
-    EXPECT_EQ(result.cancelledOrders, (IDs {ask}));
+    EXPECT_EQ(result.selfTradeCancelledIDs, (IDs {ask}));
     EXPECT_EQ(book.getOrder(ask), nullptr);
 }
 
@@ -110,7 +110,8 @@ TEST(SelfTradePolicyTest, CustomDefaultButOwnerCancelsNewest_FOKStopsAtItsOwnOrd
     OrderResult result = book.addOrder(OWNER, OrderType::FOK, Side::buy, 100, 50);
 
     EXPECT_TRUE(result.trades.empty());
-    EXPECT_EQ(result.status, OrderStatus::selfTradeCancelledNewest);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::selfTrade);
 }
 
 TEST_P(SelfTradeTest, PolicyChangedAfterResting_NewOneApplies) {
@@ -119,7 +120,7 @@ TEST_P(SelfTradeTest, PolicyChangedAfterResting_NewOneApplies) {
 
     OrderResult result = send(OrderType::GTC, 100, 50);
 
-    EXPECT_EQ(result.cancelledOrders, (IDs {own}));
+    EXPECT_EQ(result.selfTradeCancelledIDs, (IDs {own}));
     EXPECT_EQ(book_.getOrder(own), nullptr);
     EXPECT_NE(book_.getOrder(result.orderID), nullptr);
 }
@@ -380,6 +381,8 @@ TEST_P(SelfTradeTest, FOKCancelOldest_OnlyOwnOrders_KilledAndNothingCancelled) {
 
     EXPECT_TRUE(result.trades.empty());
     expectNoSelfTrade(result);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::fillOrKill);
     EXPECT_EQ(snapshotOf(book_), before);
 }
 
@@ -430,19 +433,23 @@ TEST_P(SelfTradeTest, FOKCancelOldest_NotEnoughWithoutOwn_KilledAndNothingCancel
 
     EXPECT_TRUE(result.trades.empty());
     expectNoSelfTrade(result);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::fillOrKill);
     EXPECT_EQ(snapshotOf(book_), before);
 }
 
-TEST_P(SelfTradeTest, FOK_NotEnoughAndNoOwnOrders_KilledWithStatusOk) {
+TEST_P(SelfTradeTest, FOK_NotEnoughAndNoOwnOrders_CancelledAsFillOrKill) {
     restFor(OTHER, 100, 30);
 
     OrderResult result = send(OrderType::FOK, 100, 60);
 
     EXPECT_TRUE(result.trades.empty());
     expectNoSelfTrade(result);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::fillOrKill);
 }
 
-TEST_P(SelfTradeTest, FOKCancelNewest_OwnOrderBeyondTheLimit_KilledWithStatusOk) {
+TEST_P(SelfTradeTest, FOKCancelNewest_OwnOrderBeyondTheLimit_CancelledAsFillOrKill) {
     restFor(OTHER, 100, 30);
     restFor(OWNER, 101, 50);
 
@@ -450,18 +457,21 @@ TEST_P(SelfTradeTest, FOKCancelNewest_OwnOrderBeyondTheLimit_KilledWithStatusOk)
 
     EXPECT_TRUE(result.trades.empty());
     expectNoSelfTrade(result);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::fillOrKill);
 }
 
 // --------------------------
 // Other traders
 // --------------------------
-TEST_P(SelfTradeTest, DifferentOwnersCross_FilledWithStatusOk) {
+TEST_P(SelfTradeTest, DifferentOwnersCross_Filled) {
     restFor(OTHER, 100, 50);
 
     OrderResult result = send(OrderType::GTC, 100, 50);
 
     EXPECT_EQ(tradeQuantities(result.trades), (Quantities {50}));
     expectNoSelfTrade(result);
+    EXPECT_EQ(result.state, OrderState::filled);
     expectEmptyBook(book_);
 }
 
@@ -493,11 +503,11 @@ TEST_P(SelfTradeTest, CancelNewest_ModifyCrossesItsOwnOrder_ModifiedOrderIsGone)
 
     auto result = book_.modifyOrder(id, at(100), 50);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(result->trades.empty());
-    expectCancelledNewest(*result);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_TRUE(result.trades.empty());
+    expectCancelledNewest(result);
     EXPECT_EQ(book_.getOrder(id), nullptr);
-    EXPECT_EQ(book_.getOrder(result->orderID), nullptr);
+    EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     EXPECT_EQ(best(side_), nullptr);
     ASSERT_NE(book_.getOrder(own), nullptr);
     EXPECT_EQ(book_.getOrder(own)->getRemainingQuantity(), 50u);
@@ -510,12 +520,12 @@ TEST_P(SelfTradeTest, CancelOldest_ModifyCrossesItsOwnOrder_OwnCancelledAndNewOn
 
     auto result = book_.modifyOrder(id, at(100), 50);
 
-    ASSERT_TRUE(result.has_value());
-    expectCancelledOldest(*result, {own});
+    ASSERT_NE(result.state, OrderState::rejected);
+    expectCancelledOldest(result, {own});
     EXPECT_EQ(book_.getOrder(own), nullptr);
-    ASSERT_NE(book_.getOrder(result->orderID), nullptr);
-    EXPECT_EQ(book_.getOrder(result->orderID)->getPrice(), at(100));
-    EXPECT_EQ(book_.getOrder(result->orderID)->getRemainingQuantity(), 50u);
+    ASSERT_NE(book_.getOrder(result.orderID), nullptr);
+    EXPECT_EQ(book_.getOrder(result.orderID)->getPrice(), at(100));
+    EXPECT_EQ(book_.getOrder(result.orderID)->getRemainingQuantity(), 50u);
     EXPECT_EQ(book_.size(), 1u);
 }
 
@@ -525,7 +535,7 @@ TEST_P(SelfTradeTest, ModifyReducesTheQuantity_NeverMatches) {
 
     auto result = book_.modifyOrder(id, at(100), 20);
 
-    ASSERT_TRUE(result.has_value());
-    expectNoSelfTrade(*result);
+    ASSERT_NE(result.state, OrderState::rejected);
+    expectNoSelfTrade(result);
     EXPECT_EQ(book_.size(), 2u);
 }

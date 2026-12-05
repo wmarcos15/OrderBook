@@ -191,6 +191,19 @@ TEST_F(OrderQueueTest, Unlinked_CanJoinAnotherQueue) {
 }
 
 // --------------------------
+// Order
+// --------------------------
+TEST(OrderTest, Reduce_PartiallyFilled_StartAndRemainingDropTogether) {
+    OrderNode node = makeNode(1);
+    node.order.fill(4);
+
+    node.order.reduce(3);
+
+    EXPECT_EQ(node.order.getRemainingQuantity(), 3u);
+    EXPECT_EQ(node.order.getStartQuantity(), 7u);
+}
+
+// --------------------------
 // Sizes
 // --------------------------
 TEST(OrderLayoutTest, NodeAndOrder_HaveTheirSizes) {

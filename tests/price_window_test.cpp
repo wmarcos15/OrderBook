@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
 #include <tuple>
 #include "orderbook/orderbook.hpp"
 #include "orderbook/types.hpp"
@@ -103,14 +102,14 @@ TEST(DefaultBandTest, MarketSell_BidsAcrossTheWholeRange_SweepsThemInPriceOrder)
     expectEmptyBook(book);
 }
 
-TEST(DefaultBandTest, TickOfFive_HighestPriceOnTheTick_RestsAndTheLargestPriceThrows) {
+TEST(DefaultBandTest, TickOfFive_HighestPriceOnTheTick_RestsAndTheLargestPriceIsRejected) {
     OrderBook book {BookConfig {.tickSize = 5, .minPrice = 5}};
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 2'147'483'645, 2);
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 5, 2);
     Snapshot before = snapshotOf(book);
 
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, MAX_PRICE, 1), std::invalid_argument);
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, 2'147'483'644, 1), std::invalid_argument);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, MAX_PRICE, 1), RejectReason::priceAboveMaximum);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, 2'147'483'644, 1), RejectReason::priceOffTick);
 
     EXPECT_EQ(snapshotOf(book), before);
     OrderResult result = book.addMarketOrder(SELLER, Side::sell, 4);
@@ -256,13 +255,13 @@ TEST_P(PriceWindowTest, Modify_FromNearToFarAndBack_LevelFollows) {
 
     auto toFar = book_.modifyOrder(id, at(MARKET - FAR), 10);
 
-    ASSERT_TRUE(toFar.has_value());
+    ASSERT_NE(toFar.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET - FAR, 10, 1}}));
-    EXPECT_EQ(book_.getOrder(toFar->orderID)->getPrice(), at(MARKET - FAR));
+    EXPECT_EQ(book_.getOrder(toFar.orderID)->getPrice(), at(MARKET - FAR));
 
-    auto toNear = book_.modifyOrder(toFar->orderID, at(MARKET), 10);
+    auto toNear = book_.modifyOrder(toFar.orderID, at(MARKET), 10);
 
-    ASSERT_TRUE(toNear.has_value());
+    ASSERT_NE(toNear.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 10, 1}}));
     EXPECT_EQ(book_.size(), 2u);
 }
@@ -274,9 +273,23 @@ TEST_P(PriceWindowTest, Modify_QuantityDownOfAFarOrder_KeepsTheID) {
 
     auto result = book_.modifyOrder(id, at(MARKET - FAR), 4);
 
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->orderID, id);
+    ASSERT_NE(result.state, OrderState::rejected);
+    EXPECT_EQ(result.orderID, id);
     EXPECT_EQ(book_.getOrder(id)->getRemainingQuantity(), 4u);
+    expectLevel(side_, MARKET - FAR, 9, 2);
+}
+
+TEST_P(PriceWindowTest, Modify_PartiallyFilledFarOrderShrunk_StartMinusRemainingIsWhatTraded) {
+    OrderID id = rest(side_, MARKET - FAR, 10);
+    rest(side_, MARKET - FAR, 5);
+    add(OrderType::IOC, other_, MARKET - FAR, 3);
+
+    book_.modifyOrder(id, at(MARKET - FAR), 4);
+
+    const Order* order = book_.getOrder(id);
+    ASSERT_NE(order, nullptr);
+    EXPECT_EQ(order->getRemainingQuantity(), 4u);
+    EXPECT_EQ(order->getStartQuantity(), 7u);
     expectLevel(side_, MARKET - FAR, 9, 2);
 }
 
@@ -508,7 +521,7 @@ TEST_P(NarrowBandTest, PricesPastTheBandInsideTheWindow_AreRejected) {
     Snapshot before = snapshotOf(book_);
 
     for (Price price : {31, 41, 9})
-        EXPECT_THROW(add(OrderType::GTC, side_, price, 1), std::invalid_argument);
+        expectOrderRejected(add(OrderType::GTC, side_, price, 1), rejectionFor(book_, at(price)));
 
     EXPECT_EQ(snapshotOf(book_), before);
     EXPECT_EQ(book_.getLevelQuantity(side_, at(31)), 0u);
@@ -588,13 +601,13 @@ TEST_F(WholeRangeWindowTest, NextToTheLowestPrice_BothEndsOfTheBookWork) {
     EXPECT_EQ(levelsOf(book_, Side::sell), (Levels {{MAX_PRICE - 1, 3, 1}}));
 }
 
-TEST(TickWindowTest, FarPrices_OnTheTick_RestAndOffTheTickThrow) {
+TEST(TickWindowTest, FarPrices_OnTheTick_RestAndOffTheTickAreRejected) {
     OrderBook book {BookConfig {10, 10, 1'000'000, SelfTradePolicy::cancelNewest, 64}};
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 500'000, 5);
     book.addOrder(BUYER, OrderType::GTC, Side::buy, 100'000, 6);
     Snapshot before = snapshotOf(book);
 
-    EXPECT_THROW(book.addOrder(BUYER, OrderType::GTC, Side::buy, 100'005, 1), std::invalid_argument);
+    expectOrderRejected(book.addOrder(BUYER, OrderType::GTC, Side::buy, 100'005, 1), RejectReason::priceOffTick);
 
     EXPECT_EQ(snapshotOf(book), before);
     EXPECT_EQ(levelsOf(book, Side::buy), (Levels {{500'000, 5, 1}, {100'000, 6, 1}}));
@@ -623,11 +636,11 @@ TEST_P(PriceWindowTest, Modify_HugeOrderFromNearToFarAndBack_LevelsAreExact) {
 
     auto toFar = book_.modifyOrder(id, at(MARKET - FAR), 6'000'000'000);
 
-    ASSERT_TRUE(toFar.has_value());
+    ASSERT_NE(toFar.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 3'000'000'000, 1}, {MARKET - FAR, 6'000'000'000, 1}}));
 
-    auto toNear = book_.modifyOrder(toFar->orderID, at(MARKET), 6'000'000'000);
+    auto toNear = book_.modifyOrder(toFar.orderID, at(MARKET), 6'000'000'000);
 
-    ASSERT_TRUE(toNear.has_value());
+    ASSERT_NE(toNear.state, OrderState::rejected);
     EXPECT_EQ(levelsOf(book_, side_), at(Levels {{MARKET + 10, 1, 1}, {MARKET, 9'000'000'000, 2}}));
 }

@@ -1,12 +1,11 @@
 #pragma once
 #include "orderbook/orderbook.hpp"
+#include "orderbook/trade.hpp"
 #include "orderbook/types.hpp"
 
 #include <gtest/gtest.h>
 #include <cstddef>
-#include <functional>
 #include <limits>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -24,23 +23,25 @@ using Prices = std::vector<Price>;
 using Quantities = std::vector<Quantity>;
 using Levels = std::vector<std::tuple<Price, Quantity, std::size_t>>;
 
-// Fails unless the call throws std::invalid_argument with exactly this message
-inline void expectInvalidArgument(const std::function<void()>& call, const std::string& message) {
-    try {
-        call();
-        ADD_FAILURE() << "accepted, expected: " << message;
-    } catch (const std::invalid_argument& error) {
-        EXPECT_EQ(error.what(), message);
-    }
-}
-
-// The message for a price outside the band or off the tick
-inline std::string priceError(const OrderBook& book, Price price) {
+inline RejectReason rejectionFor(const OrderBook& book, Price price) {
     const BookConfig& config = book.getBookConfig();
 
-    if (price < config.minPrice) return "price below minimum";
-    if (price > config.maxPrice) return "price above maximum";
-    return "price not on tick";
+    if (price < config.minPrice) return RejectReason::priceBelowMinimum;
+    if (price > config.maxPrice) return RejectReason::priceAboveMaximum;
+    return RejectReason::priceOffTick;
+}
+
+// Also checks that it reports nothing else. An add uses no ID, so it has the ID 0.
+inline void expectOrderRejected(const OrderResult& result, RejectReason reason, OrderID orderID = 0) {
+    EXPECT_EQ(result.orderID, orderID);
+    EXPECT_EQ(result.state, OrderState::rejected);
+    EXPECT_EQ(result.rejectReason, reason);
+    EXPECT_EQ(result.cancelReason, CancelReason::none);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 0u);
+    EXPECT_EQ(result.replacedOrderID, 0u);
+    EXPECT_TRUE(result.trades.empty());
+    EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
 }
 
 constexpr Side otherSide(Side side) {

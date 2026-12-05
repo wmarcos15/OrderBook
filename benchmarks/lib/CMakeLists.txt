@@ -25,7 +25,7 @@ function(add_bench_lib target name flags)
 
     target_compile_definitions(${target}
         PRIVATE
-        BENCH_API=3
+        BENCH_API=4
         BENCH_LIB_NAME="${name}"
         BENCH_LIB_COMMIT="working-tree"
         BENCH_LIB_FLAGS="${flags}"
@@ -39,6 +39,9 @@ add_bench_lib(bench_lib_main main "")
 add_bench_lib(bench_lib_main_labels main-labels "labels"
     ORDERBOOK_BENCH_COUNTERS
     BENCH_LABELS
+)
+add_bench_lib(bench_lib_main_feed main-feed "feed"
+    BENCH_FEED
 )
 
 add_executable(bench_lib_tests
@@ -54,7 +57,7 @@ target_include_directories(bench_lib_tests PRIVATE
 
 target_compile_definitions(bench_lib_tests
     PRIVATE
-    BENCH_API=3
+    BENCH_API=4
     BENCH_LIB_NAME="main"
     BENCH_LIB_COMMIT="working-tree"
     BENCH_LIB_FLAGS=""
@@ -84,7 +87,7 @@ target_include_directories(bench_lib_labels_tests PRIVATE
 
 target_compile_definitions(bench_lib_labels_tests
     PRIVATE
-    BENCH_API=3
+    BENCH_API=4
     BENCH_LIB_NAME="main-labels"
     BENCH_LIB_COMMIT="working-tree"
     BENCH_LIB_FLAGS=""
@@ -100,3 +103,33 @@ target_link_libraries(bench_lib_labels_tests
 )
 
 gtest_discover_tests(bench_lib_labels_tests TEST_PREFIX bench_lib_labels.)
+
+# The same tests with the feed on, as in the feed library
+add_executable(bench_lib_feed_tests
+    ${BENCH_LIB_SOURCES}
+    ${ENGINE_SOURCES}
+    ${BENCH_LIB_TEST_SOURCES}
+)
+
+target_include_directories(bench_lib_feed_tests PRIVATE
+    ${BENCH_LIB_INCLUDES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests
+)
+
+target_compile_definitions(bench_lib_feed_tests
+    PRIVATE
+    BENCH_API=4
+    BENCH_LIB_NAME="main-feed"
+    BENCH_LIB_COMMIT="working-tree"
+    BENCH_LIB_FLAGS=""
+    BENCH_FEED
+)
+
+target_compile_options(bench_lib_feed_tests PRIVATE -Wall -Wextra)
+
+target_link_libraries(bench_lib_feed_tests
+    PRIVATE
+    GTest::gtest_main
+)
+
+gtest_discover_tests(bench_lib_feed_tests TEST_PREFIX bench_lib_feed.)

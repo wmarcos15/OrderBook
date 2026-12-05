@@ -449,6 +449,24 @@ TEST_P(WindowTest, Fill_OrderPartiallyFilledBeforeItWasAdded_LevelReachesZero) {
 }
 
 // --------------------------
+// Reduce
+// --------------------------
+TEST_P(WindowTest, Reduce_SeveralTimes_EachComesOffTheLevelAndTheCountStays) {
+    OrderNode* node = addNode(side_, 3, 100);
+    addNode(side_, 3, 20);
+
+    window_.reduce(node, 30);
+    expectLevel(3, {1, 2}, 90);
+    EXPECT_EQ(node->order.getRemainingQuantity(), 70u);
+    EXPECT_EQ(node->order.getStartQuantity(), 70u);
+
+    window_.reduce(node, 55);
+    expectLevel(3, {1, 2}, 35);
+    EXPECT_EQ(node->order.getRemainingQuantity(), 15u);
+    EXPECT_EQ(node->order.getStartQuantity(), 15u);
+}
+
+// --------------------------
 // Remove
 // --------------------------
 TEST_P(WindowTest, Remove_EachOfThree_OthersKeepTheirOrder) {
