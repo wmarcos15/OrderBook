@@ -692,6 +692,28 @@ TEST(ReplayLabels, BigJump_SetsTheWindowMoveBit) {
     EXPECT_NE(host.labels[1] & bench::labelWindowMove, 0);
 }
 
+TEST(ReplayLabels, PageThinningToTheThreshold_SetsTheTablePageBit) {
+    bench::TestHost host;
+    host.books.push_back({1, 1, 100'000, 64});
+    // IDs 1 to 4'095 fill the first page, and 4'096 opens the next
+    for (std::uint64_t id {1}; id <= 4'096; ++id) host.snapshot.push_back(makeAdd(id, false, 50'000, 10));
+    for (std::uint64_t id {1}; id <= 4'063; ++id) {
+        bench_record cancel {};
+        cancel.op = BENCH_OP_CANCEL;
+        cancel.id = id;
+        host.timed.push_back(cancel);
+    }
+    bench_job job = makeJob(host, BENCH_MODE_LABELS);
+
+    Outcome out = replayOnce(job);
+
+    // The 4'063rd cancel leaves 32 orders in the first page, which is the threshold
+    ASSERT_EQ(out.status, BENCH_OK) << out.result.message;
+    ASSERT_EQ(host.labels.size(), 4'063u);
+    EXPECT_EQ(host.labels[4'061] & bench::labelTablePage, 0);
+    EXPECT_NE(host.labels[4'062] & bench::labelTablePage, 0);
+}
+
 #else
 
 TEST(ReplayLabels, WithoutCounters_IsSkipped) {
