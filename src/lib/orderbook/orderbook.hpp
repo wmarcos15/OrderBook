@@ -92,7 +92,13 @@ private:
     std::uint64_t sequence_ {0};
 
     // If it throws, nothing has changed
-    void announce(const Change& change);
+    inline void announce(const Change& change);
+
+    // One per message, out of line so that a book with the feed off only pays the check
+    void announceAdded(const Order& order, OrderID replacedID);
+    void announceExecuted(const Order& resting, const Order& incoming, Quantity qty);
+    void announceReduced(OrderID orderID, Quantity qty);
+    void announceCancelled(const Order& order, CancelReason reason);
 
     // Takes back the last message, for a change that did not happen
     void unannounce();

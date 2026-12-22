@@ -156,9 +156,27 @@ void OrderBook::clearEvents() {
     events_.clear();
 }
 
-void OrderBook::announce(const Change& change) {
+[[gnu::always_inline]] void OrderBook::announce(const Change& change) {
     events_.push_back({sequence_ + 1, change});
     ++sequence_;
+}
+
+[[gnu::noinline]] void OrderBook::announceAdded(const Order& order, OrderID replacedID) {
+    announce(Added {order.getID(), order.getRemainingQuantity(), replacedID, order.getPrice(),
+        order.getOwnerID(), order.getSide()});
+}
+
+[[gnu::noinline]] void OrderBook::announceExecuted(const Order& resting, const Order& incoming, Quantity qty) {
+    announce(Executed {resting.getID(), incoming.getID(), qty, resting.getPrice(),
+        resting.getOwnerID(), incoming.getOwnerID()});
+}
+
+[[gnu::noinline]] void OrderBook::announceReduced(OrderID orderID, Quantity qty) {
+    announce(Reduced {orderID, qty});
+}
+
+[[gnu::noinline]] void OrderBook::announceCancelled(const Order& order, CancelReason reason) {
+    announce(Cancelled {order.getID(), order.getRemainingQuantity(), reason});
 }
 
 void OrderBook::unannounce() {
@@ -199,9 +217,7 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
         }
 
         result.selfTradeCancelledIDs.push_back(resting->order.getID());   // first: it can throw
-        if (config_.feed)
-            announce(Cancelled {resting->order.getID(), resting->order.getRemainingQuantity(),
-                CancelReason::selfTrade});
+        if (config_.feed) announceCancelled(resting->order, CancelReason::selfTrade);
         removeNode(resting);
         return true;
     }
@@ -215,9 +231,7 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
     OwnerID askOwner = incomingIsBuy ? resting->order.getOwnerID() : incoming.getOwnerID();
     result.trades.push_back({ bidID, askID, best.price, qty, bidOwner, askOwner });
 
-    if (config_.feed)
-        announce(Executed {resting->order.getID(), incoming.getID(), qty, best.price,
-            resting->order.getOwnerID(), incoming.getOwnerID()});
+    if (config_.feed) announceExecuted(resting->order, incoming, qty);
 
     // After the pushes, which can throw
     incoming.fill(qty);
@@ -275,7 +289,7 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
     // Only now: an order that never rests allocates nothing
     bool rests = !incoming.isFilled();
     if (rests) {
-        if (config_.feed) announce(Added {id, incoming.getRemainingQuantity(), 0, price, owner, side});
+        if (config_.feed) announceAdded(incoming, 0);
         try {
             rest(incoming);
         } catch (...) {
@@ -344,7 +358,7 @@ OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
     OrderResult result {.orderID = orderID, .filledQuantity = filled, .state = OrderState::cancelled,
         .cancelReason = reason};
 
-    if (config_.feed) announce(Cancelled {orderID, order.getRemainingQuantity(), reason});
+    if (config_.feed) announceCancelled(order, reason);
     removeNode(node);
     return result;
 }
@@ -370,7 +384,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     // Friendly
     if (newPrice == oldPrice && newQty < oldQty) {
-        if (config_.feed) announce(Reduced {orderID, oldQty - newQty});
+        if (config_.feed) announceReduced(orderID, oldQty - newQty);
         levels_.reduce(node, oldQty - newQty);
 
         OrderResult result {.orderID = orderID};
@@ -380,7 +394,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     // Unfriendly
     std::size_t restingBefore = size();
-    if (config_.feed) announce(Cancelled {orderID, oldQty, CancelReason::replaced});
+    if (config_.feed) announceCancelled(node->order, CancelReason::replaced);
 
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
     OrderResult result {.orderID = incoming.getID(), .replacedOrderID = orderID};
@@ -391,8 +405,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
     try {
         if (match(incoming, newPrice, result) && !incoming.isFilled()) {
             if (config_.feed) {
-                announce(Added {incoming.getID(), incoming.getRemainingQuantity(), orderID, newPrice,
-                    owner, side});
+                announceAdded(incoming, orderID);
                 added = true;
             }
             rest(incoming);
