@@ -254,14 +254,18 @@ OrderResult OrderBook::addOrder(OwnerID owner, OrderType type, Side side, Price 
     return addAt(owner, type, side, price, qty);
 }
 
-void OrderBook::finish(OrderResult& result, const Order& order, bool rests) {
+void OrderBook::finish(OrderResult& result, const Order& order) {
     result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
-    result.restingQuantity = rests ? order.getRemainingQuantity() : 0;
+    result.restingQuantity = order.getRemainingQuantity();
 
-    if (result.cancelReason != CancelReason::none) result.state = OrderState::cancelled;
-    else if (order.isFilled()) result.state = OrderState::filled;
+    // The state is newOrder until something trades
+    if (order.isFilled()) result.state = OrderState::filled;
     else if (result.filledQuantity > 0) result.state = OrderState::partiallyFilled;
-    else result.state = OrderState::newOrder;
+}
+
+void OrderBook::finishCancelled(OrderResult& result, const Order& order) {
+    result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
+    result.state = OrderState::cancelled;
 }
 
 OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty) {
@@ -271,24 +275,23 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
     OrderResult result {.orderID = id};
 
     if (type == OrderType::FOK && !canFullyFill(incoming, price, result)) {
-        finish(result, incoming, false);
+        finishCancelled(result, incoming);
         return result;
     }
 
     if (!match(incoming, price, result)) {
-        finish(result, incoming, false);
+        finishCancelled(result, incoming);
         return result;
     }
 
     if (type == OrderType::IOC && !incoming.isFilled()) {
         result.cancelReason = CancelReason::unfilled;
-        finish(result, incoming, false);
+        finishCancelled(result, incoming);
         return result;
     }
 
     // Only now: an order that never rests allocates nothing
-    bool rests = !incoming.isFilled();
-    if (rests) {
+    if (!incoming.isFilled()) {
         if (config_.feed) announceAdded(incoming, 0);
         try {
             rest(incoming);
@@ -299,7 +302,7 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
         }
     }
 
-    finish(result, incoming, rests);
+    finish(result, incoming);
     return result;
 }
 
@@ -378,7 +381,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     if (newPrice == oldPrice && newQty == oldQty) {
         OrderResult result {.orderID = orderID};
-        finish(result, node->order, true);
+        finish(result, node->order);
         return result;
     }
 
@@ -388,7 +391,7 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
         levels_.reduce(node, oldQty - newQty);
 
         OrderResult result {.orderID = orderID};
-        finish(result, node->order, true);
+        finish(result, node->order);
         return result;
     }
 
@@ -398,18 +401,18 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
     OrderResult result {.orderID = incoming.getID(), .replacedOrderID = orderID};
-    bool rests {false};
+    bool stopped {false};
     bool added {false};
 
     // Matching only touches the other side, so the original can stay until nothing can throw
     try {
-        if (match(incoming, newPrice, result) && !incoming.isFilled()) {
+        stopped = !match(incoming, newPrice, result);
+        if (!stopped && !incoming.isFilled()) {
             if (config_.feed) {
                 announceAdded(incoming, orderID);
                 added = true;
             }
             rest(incoming);
-            rests = true;
         }
     } catch (...) {
         // The order never rested, so its message goes
@@ -422,7 +425,8 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
     }
 
     removeNode(node);
-    finish(result, incoming, rests);
+    if (stopped) finishCancelled(result, incoming);
+    else finish(result, incoming);
     return result;
 }
 

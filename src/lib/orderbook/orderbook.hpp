@@ -67,8 +67,10 @@ private:
 
     OrderResult addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty);
 
-    // Sets the state and the quantities. A cancel reason already set makes it cancelled
-    static void finish(OrderResult& result, const Order& order, bool rests);
+    // Set the state and the quantities: finish for an order that rests or is filled, finishCancelled for one
+    // that was stopped, which has its cancel reason already
+    static void finish(OrderResult& result, const Order& order);
+    static void finishCancelled(OrderResult& result, const Order& order);
 
     inline bool match(Order& incoming, Price limit, OrderResult& result);
     bool matchTop(Order& incoming, const detail::PriceLevels::Cursor& best, OrderResult& result);
