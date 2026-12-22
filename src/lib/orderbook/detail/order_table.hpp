@@ -196,7 +196,7 @@ public:
         return overflow_.find(id);
     }
 
-    void insert(OrderID id, OrderNode* node) {
+    [[gnu::always_inline]] void insert(OrderID id, OrderNode* node) {
         assert(node != nullptr);
         assert(node->order.getID() == id);
 
