@@ -1,4 +1,4 @@
-# OrderBook
+# OrderBook: a C++ limit order book and matching engine
 
 [![CI](https://github.com/wmarcos15/OrderBook/actions/workflows/ci.yml/badge.svg)](https://github.com/wmarcos15/OrderBook/actions/workflows/ci.yml)
 
@@ -7,7 +7,7 @@
 A limit order book and matching engine in C++20, the part of an exchange or a market simulator that holds the orders
 and makes the trades. It matches by price-time priority, runs on one thread and is built for low latency.
 
-I measure every change to the engine by replaying whole Nasdaq and Coinbase trading days:
+I measure the engine by replaying real Nasdaq and Coinbase trading days:
 
 | Real trading day, replayed | Time per operation | Memory at the close |
 |---|---|---|
@@ -15,7 +15,8 @@ I measure every change to the engine by replaying whole Nasdaq and Coinbase trad
 | Nasdaq QQQ | 18.5 ns | 31 MB |
 | Coinbase BTC | 18.9 ns | 37 MB |
 
-v3.0.0 with the market feed off, on an Apple M2 Max. About 24 MB of the memory is the benchmark's own read buffer.
+v3.0.0 with the market feed off, on an Apple M2 Max. The time covers the first 5,000,000 operations of each day, and the
+memory the whole day. About 24 MB of the memory is the benchmark's own read buffer.
 v3.0.0 holds about half the memory of v2.3.1 and takes up to 4% longer per operation, depending on the day.
 [Benchmarks](docs/benchmarks.md) has the method and the full results.
 
