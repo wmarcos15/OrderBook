@@ -339,6 +339,17 @@ TEST_P(OrderResultTest, ModifyReplaceStoppedByItsOwnOrder_CancelledSelfTrade) {
     expectResult(result, OrderState::cancelled, CancelReason::selfTrade, 0, 0);
 }
 
+TEST_P(OrderResultTest, ModifyReplaceStoppedAfterTradingPart_CancelledSelfTradeWithWhatFilled) {
+    OrderID id = restOwn(side_, 50, 30);
+    rest(other_, 100, 10);
+    restOwn(other_, 100, 20);
+
+    OrderResult result = modify(id, 100, 30);
+
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::cancelled, CancelReason::selfTrade, 10, 0);
+}
+
 // --------------------------
 // Cancel
 // --------------------------
