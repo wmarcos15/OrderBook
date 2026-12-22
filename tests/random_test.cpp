@@ -6,12 +6,15 @@
 #include <limits>
 #include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <utility>
-#include "orderbook.hpp"
+#include "orderbook/detail/bench_counters.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
+#include "feed_copy.hpp"
 #include "reference_book.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;
@@ -25,11 +28,14 @@ struct RunCounts {
     std::size_t cancelledNewest {0};
     std::size_t cancelledOldest {0};
     std::size_t rejected {0};
+    std::size_t announced {0};
     std::size_t mostOrders {0};
     // The middle of the prices, in ticks, as far as it went down and up, and the total it travelled
     Price lowestMiddle {0};
     Price highestMiddle {0};
     std::int64_t travelled {0};
+    std::uint64_t tableMoves {0};
+    std::uint64_t overflowHits {0};
 };
 
 // Owners 1 to OWNERS, so that some trades would be with themselves
@@ -46,6 +52,7 @@ struct RunConfig {
     bool large {false};
     // The most ticks the middle moves in a step, in a trend that flips now and then. 0 keeps it still
     Price driftTicks {0};
+    Quantity quantityUnit {1};
 };
 
 class RandomRun {
@@ -58,6 +65,11 @@ private:
     RunCounts counts_;
     Price middle_;
     Price trend_ {1};
+    std::optional<BookCopy> copy_;
+    std::size_t applied_ {0};
+#ifdef ORDERBOOK_BENCH_COUNTERS
+    detail::BenchCounters countersBefore_ {detail::benchCounters};
+#endif
 
     template<typename Number>
     Number pick(Number from, Number to) {
@@ -124,8 +136,14 @@ private:
 
     void compare(const OrderResult& actual, const OrderResult& expected) {
         ASSERT_EQ(actual.orderID, expected.orderID);
-        ASSERT_EQ(actual.status, expected.status);
-        ASSERT_EQ(actual.cancelledOrders, expected.cancelledOrders);
+        ASSERT_EQ(actual.state, expected.state);
+        ASSERT_EQ(actual.cancelReason, expected.cancelReason);
+        ASSERT_EQ(actual.rejectReason, expected.rejectReason);
+        ASSERT_TRUE(actual.cancelReason == CancelReason::none || actual.state == OrderState::cancelled);
+        ASSERT_EQ(actual.filledQuantity, expected.filledQuantity);
+        ASSERT_EQ(actual.restingQuantity, expected.restingQuantity);
+        ASSERT_EQ(actual.replacedOrderID, expected.replacedOrderID);
+        ASSERT_EQ(actual.selfTradeCancelledIDs, expected.selfTradeCancelledIDs);
         ASSERT_EQ(actual.trades.size(), expected.trades.size());
         for (std::size_t i {0}; i < expected.trades.size(); ++i) {
             const Trade& a = actual.trades[i];
@@ -139,8 +157,16 @@ private:
         }
 
         counts_.trades += expected.trades.size();
-        if (expected.status == OrderStatus::selfTradeCancelledNewest) ++counts_.cancelledNewest;
-        if (expected.status == OrderStatus::selfTradeCancelledOldest) ++counts_.cancelledOldest;
+        if (expected.cancelReason == CancelReason::selfTrade) ++counts_.cancelledNewest;
+        if (!expected.selfTradeCancelledIDs.empty()) ++counts_.cancelledOldest;
+    }
+
+    void compare(const CancelResult& actual, const CancelResult& expected) {
+        ASSERT_EQ(actual.orderID, expected.orderID);
+        ASSERT_EQ(actual.state, expected.state);
+        ASSERT_EQ(actual.cancelReason, expected.cancelReason);
+        ASSERT_EQ(actual.rejectReason, expected.rejectReason);
+        ASSERT_EQ(actual.filledQuantity, expected.filledQuantity);
     }
 
     void addOrder() {
@@ -149,7 +175,7 @@ private:
         Side side = pickSide();
         OwnerID owner = pickOwner();
         Price price = pickPrice(side, false);
-        Quantity quantity = pick<Quantity>(1, 30);
+        Quantity quantity = pick<Quantity>(1, 30) * config_.quantityUnit;
 
         OrderResult expected = reference_.add(owner, type, side, price, quantity);
         compare(book_.addOrder(owner, type, side, price, quantity), expected);
@@ -159,7 +185,7 @@ private:
     void addMarketOrder() {
         Side side = pickSide();
         OwnerID owner = pickOwner();
-        Quantity quantity = pick<Quantity>(1, 60);
+        Quantity quantity = pick<Quantity>(1, 60) * config_.quantityUnit;
 
         OrderResult expected = reference_.addMarket(owner, side, quantity);
         compare(book_.addMarketOrder(owner, side, quantity), expected);
@@ -168,8 +194,10 @@ private:
     void cancelOrder() {
         OrderID id = pickID();
 
-        reference_.cancel(id);
-        book_.cancelOrder(id);
+        CancelReason reason = chance(50) ? CancelReason::requested : CancelReason::expired;
+
+        CancelResult expected = reference_.cancel(id, reason);
+        compare(book_.cancelOrder(id, reason), expected);
         ASSERT_EQ(book_.getOrder(id), nullptr);
     }
 
@@ -177,15 +205,11 @@ private:
         OrderID id = pickID();
         const Order* order = book_.getOrder(id);
         Price price = (order != nullptr && chance(30)) ? order->getPrice() : pickPrice(pickSide(), true);
-        Quantity quantity = pick<Quantity>(1, 30);
+        Quantity quantity = pick<Quantity>(1, 30) * config_.quantityUnit;
 
-        std::optional<OrderResult> expected = reference_.modify(id, price, quantity);
-        std::optional<OrderResult> actual = book_.modifyOrder(id, price, quantity);
-        ASSERT_EQ(actual.has_value(), expected.has_value());
-        if (!expected) return;
-
-        compare(*actual, *expected);
-        if (expected->orderID != id) ++counts_.movedOrders;
+        OrderResult expected = reference_.modify(id, price, quantity);
+        compare(book_.modifyOrder(id, price, quantity), expected);
+        if (expected.state != OrderState::rejected && expected.orderID != id) ++counts_.movedOrders;
     }
 
     // The checks of the state after it see that nothing changed
@@ -193,14 +217,14 @@ private:
         // Above the band, unless that would overflow
         bool canGoAbove = config_.book.maxPrice <= std::numeric_limits<Price>::max() - config_.book.tickSize;
         Price price = (chance(50) && canGoAbove) ? config_.book.maxPrice + config_.book.tickSize : 0;
-        ASSERT_THROW(book_.addOrder(1, OrderType::GTC, pickSide(), price, 1), std::invalid_argument);
-        ASSERT_THROW(book_.addOrder(1, OrderType::GTC, pickSide(), config_.book.minPrice, 0), std::invalid_argument);
-        ASSERT_THROW(book_.addMarketOrder(1, pickSide(), 0), std::invalid_argument);
+        expectOrderRejected(book_.addOrder(1, OrderType::GTC, pickSide(), price, 1), rejectionFor(book_, price));
+        expectOrderRejected(book_.addOrder(1, OrderType::GTC, pickSide(), config_.book.minPrice, 0), RejectReason::zeroQuantity);
+        expectOrderRejected(book_.addMarketOrder(1, pickSide(), 0), RejectReason::zeroQuantity);
 
         if (!reference_.orders().empty()) {
             OrderID id = reference_.orders().front().id;
-            ASSERT_THROW(book_.modifyOrder(id, price, 1), std::invalid_argument);
-            ASSERT_THROW(book_.modifyOrder(id, config_.book.minPrice, 0), std::invalid_argument);
+            expectOrderRejected(book_.modifyOrder(id, price, 1), rejectionFor(book_, price), id);
+            expectOrderRejected(book_.modifyOrder(id, config_.book.minPrice, 0), RejectReason::zeroQuantity, id);
         }
         ++counts_.rejected;
     }
@@ -231,6 +255,22 @@ private:
         else if (roll < 988) sendSomethingIllegal();
         else if (roll < 998) changePolicy();
         else moveBook();
+    }
+
+    void followFeed() {
+        if (!copy_) return;
+
+        std::span<const BookEvent> events = book_.events();
+        for (; applied_ < events.size(); ++applied_) {
+            copy_->apply(events[applied_]);
+            ++counts_.announced;
+        }
+    }
+
+    // Some messages wait in the buffer, so that a move has them to carry
+    void clearFeed() {
+        book_.clearEvents();
+        applied_ = 0;
     }
 
     void checkState() {
@@ -282,6 +322,7 @@ public:
     {
         counts_.lowestMiddle = middle_;
         counts_.highestMiddle = middle_;
+        if (config_.book.feed) copy_.emplace(book_.getSnapshot());
     }
 
     void run() {
@@ -290,11 +331,21 @@ public:
         for (std::size_t i {0}; i < STEPS; ++i) {
             SCOPED_TRACE(i);
             step();
+            followFeed();
             // The reference goes through all its orders, so a large one is checked less often
             if (!config_.large || i % 50 == 0) checkState();
-            if (i % (config_.large ? 1'000 : 100) == 0) checkEveryOrder();
+            if (i % (config_.large ? 1'000 : 100) == 0) {
+                checkEveryOrder();
+                if (copy_) ASSERT_EQ(copy_->snapshot(), book_.getSnapshot());
+                clearFeed();
+            }
             if (::testing::Test::HasFatalFailure()) return;
         }
+
+#ifdef ORDERBOOK_BENCH_COUNTERS
+        counts_.tableMoves = detail::benchCounters.tableMoves - countersBefore_.tableMoves;
+        counts_.overflowHits = detail::benchCounters.overflowHits - countersBefore_.overflowHits;
+#endif
     }
 
     const RunCounts& counts() const {
@@ -441,3 +492,80 @@ TEST(RandomTest, DefaultBandWithAWindowOf64AndADrift_MatchesTheReference) {
     EXPECT_GT(run.counts().movedOrders, 100u);
     EXPECT_GT(run.counts().rejected, 100u);
 }
+
+TEST(RandomTest, QuantitiesAbove2Pow32_MatchTheReference) {
+    RandomRun run({BookConfig {1, 1, 100'000}, 15, 400, 0, 13579, false, 0, 1'000'000'000});
+
+    run.run();
+
+    EXPECT_GT(run.counts().trades, 1'000u);
+    EXPECT_GT(run.counts().killedOrders, 50u);
+    EXPECT_GT(run.counts().movedOrders, 100u);
+}
+
+// --------------------------
+// Feed on
+// --------------------------
+TEST(RandomTest, FeedOnWithAClusterAndFarOutliers_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 100'000, SelfTradePolicy::cancelNewest, 65'536, true}, 15, 400, 0, 2468});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GT(run.counts().trades, 1'000u);
+    EXPECT_GT(run.counts().movedOrders, 100u);
+}
+
+TEST(RandomTest, FeedOnWithFewOwnersThatSelfTrade_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 100'000, SelfTradePolicy::cancelNewest, 65'536, true}, 15, 400, OWNERS, 1357});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GT(run.counts().cancelledNewest, 200u);
+    EXPECT_GT(run.counts().cancelledOldest, 200u);
+}
+
+TEST(RandomTest, FeedOnWithAWindowOf64AndADrift_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 10'000'000, SelfTradePolicy::cancelNewest, 64, true}, 15, 400, 0, 8642, false, 100});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GE(run.counts().travelled, 1'000 * 64);
+    EXPECT_GT(run.counts().movedOrders, 100u);
+}
+
+TEST(RandomTest, FeedOnWithAWindowOf64AndSelfTrades_CopyMatchesTheBook) {
+    RandomRun run({BookConfig {1, 1, 10'000'000, SelfTradePolicy::cancelNewest, 64, true}, 15, 400, OWNERS, 9753, false, 100});
+
+    run.run();
+
+    EXPECT_GT(run.counts().announced, 5'000u);
+    EXPECT_GT(run.counts().cancelledNewest, 200u);
+    EXPECT_GT(run.counts().cancelledOldest, 200u);
+}
+
+#if defined(ORDERBOOK_BENCH_COUNTERS) && ORDERBOOK_TABLE_PAGE_SIZE == 64
+// --------------------------
+// With small pages in the order table
+// --------------------------
+// Only in the binary built with pages of 64 IDs that move at 8 orders
+TEST(RandomSmallTableTest, ClusterAndFarOutliers_PagesMoveAndOrdersAreFoundInTheOverflow) {
+    RandomRun run({BookConfig {1, 1, 100'000}, 15, 400, 0, 12345});
+
+    run.run();
+
+    EXPECT_GT(run.counts().tableMoves, 100u);
+    EXPECT_GT(run.counts().overflowHits, 300u);
+}
+
+TEST(RandomSmallTableTest, WindowOf64WithADrift_PagesMoveAndOrdersAreFoundInTheOverflow) {
+    RandomRun run({BookConfig {1, 1, 10'000'000, SelfTradePolicy::cancelNewest, 64}, 15, 400, 0, 31337, false, 100});
+
+    run.run();
+
+    EXPECT_GT(run.counts().tableMoves, 100u);
+    EXPECT_GT(run.counts().overflowHits, 300u);
+}
+#endif

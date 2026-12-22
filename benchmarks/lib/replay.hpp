@@ -11,7 +11,7 @@ enum Label : std::uint8_t {
     labelMapLevel = 4,      // a level was created outside the window
     labelPoolChunk = 8,
     labelNodeChunk = 16,
-    labelTablePage = 32,
+    labelTablePage = 32,    // a table page was allocated, freed or moved
     labelTrade = 64,        // one trade or more
     labelTrades = 128       // two trades or more
 };

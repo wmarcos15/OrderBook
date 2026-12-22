@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
-#include "orderbook.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;
@@ -22,8 +22,11 @@ protected:
         OrderResult result = add(OrderType::FOK, side_, price, quantity);
 
         EXPECT_TRUE(result.trades.empty());
-        EXPECT_EQ(result.status, OrderStatus::ok);
-        EXPECT_TRUE(result.cancelledOrders.empty());
+        EXPECT_EQ(result.state, OrderState::cancelled);
+        EXPECT_EQ(result.cancelReason, CancelReason::fillOrKill);
+        EXPECT_EQ(result.filledQuantity, 0u);
+        EXPECT_EQ(result.restingQuantity, 0u);
+        EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
         EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
         EXPECT_EQ(snapshotOf(book_), before);
     }
@@ -139,4 +142,24 @@ TEST_P(FillOrKillTest, Killed_ConsumesAnID) {
     OrderID killed = add(OrderType::FOK, side_, 100, 50).orderID;
 
     EXPECT_EQ(rest(side_, 100, 50), killed + 1);
+}
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(FillOrKillTest, Of5BillionOverTwoOrdersOf3Billion_FilledAndLevelKeepsTheRest) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    Trades trades = add(OrderType::FOK, side_, 100, 5'000'000'000).trades;
+
+    EXPECT_EQ(tradeQuantities(trades), (Quantities {3'000'000'000, 2'000'000'000}));
+    expectLevel(other_, 100, 1'000'000'000, 1);
+}
+
+TEST_P(FillOrKillTest, Of7BillionOverTwoOrdersOf3Billion_Killed) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    expectKilled(100, 7'000'000'000);
 }

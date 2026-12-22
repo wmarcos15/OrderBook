@@ -6,7 +6,7 @@
 #include <set>
 #include <utility>
 #include <vector>
-#include "node_pool.hpp"
+#include "orderbook/detail/node_pool.hpp"
 
 using orderbook::detail::NodeAllocator;
 using orderbook::detail::NodePool;

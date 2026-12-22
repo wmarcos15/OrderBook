@@ -1,9 +1,9 @@
 #pragma once
-#include "bench_counters.hpp"
-#include "node_pool.hpp"
-#include "order_queue.hpp"
-#include "types.hpp"
-#include "window.hpp"
+#include "orderbook/detail/bench_counters.hpp"
+#include "orderbook/detail/node_pool.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/window.hpp"
+#include "orderbook/types.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -72,7 +72,7 @@ private:
         return {it->first, &it->second, Window::NONE};
     }
 
-    Cursor bestOf(Side side) const {
+    [[gnu::always_inline]] Cursor bestOf(Side side) const {
         return (side == Side::buy) ? best<Side::buy>() : best<Side::sell>();
     }
 
@@ -108,8 +108,7 @@ private:
         ORDERBOOK_COUNT(mapLevels, result.second);
         Level& level = result.first->second;
 
-        node->level = &level.queue;
-        node->levelData = &level.data;
+        node->level = &level;
         level.queue.pushBack(node);
         ++level.data.count_;
         level.data.qty_ += node->order.getRemainingQuantity();
@@ -117,11 +116,12 @@ private:
 
     template<class Map>
     static void removeOutside(Map& map, OrderNode* node) {
-        node->level->unlink(node);
-        --node->levelData->count_;
-        node->levelData->qty_ -= node->order.getRemainingQuantity();
+        Level& level = *node->level;
+        level.queue.unlink(node);
+        --level.data.count_;
+        level.data.qty_ -= node->order.getRemainingQuantity();
 
-        if (node->level->empty()) map.erase(node->order.getPrice());
+        if (level.queue.empty()) map.erase(node->order.getPrice());
     }
 
     template<class Map>
@@ -221,7 +221,7 @@ public:
     }
 
     template<Side side>
-    Cursor best() const {
+    [[gnu::always_inline]] Cursor best() const {
         std::size_t position = window_.best<side>();
         if (position != Window::NONE) return {window_.priceOf(position), &window_.level(position), position};
 
@@ -232,7 +232,7 @@ public:
 
     // Whether an order of the other side with this limit can trade with the best of the side, without building a cursor
     template<Side side>
-    bool bestWithin(Price limit) const {
+    [[gnu::always_inline]] bool bestWithin(Price limit) const {
         std::size_t position = window_.best<side>();
         if (position != Window::NONE) return isWithin<side>(window_.priceOf(position), limit);
 
@@ -279,6 +279,10 @@ public:
 
     static void fill(OrderNode* node, Quantity quantity) {
         Window::fill(node, quantity);
+    }
+
+    static void reduce(OrderNode* node, Quantity quantity) {
+        Window::reduce(node, quantity);
     }
 
     [[gnu::always_inline]] void remove(OrderNode* node) {

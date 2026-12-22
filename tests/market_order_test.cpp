@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 #include <stdexcept>
-#include "orderbook.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;
@@ -35,7 +35,10 @@ TEST_P(MarketOrderTest, MoreThanThereIs_RemainderDiscarded) {
 
     ASSERT_EQ(result.trades.size(), 1u);
     expectTrade(result.trades[0], result.orderID, resting, 100, 30);
-    EXPECT_EQ(result.status, OrderStatus::ok);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::unfilled);
+    EXPECT_EQ(result.filledQuantity, 30u);
+    EXPECT_EQ(result.restingQuantity, 0u);
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectEmptyBook(book_);
 }
@@ -100,7 +103,10 @@ TEST_P(MarketOrderTest, EmptyBook_NoTradesAndConsumesAnID) {
     OrderResult result = market(50);
 
     EXPECT_TRUE(result.trades.empty());
-    EXPECT_EQ(result.status, OrderStatus::ok);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::unfilled);
+    EXPECT_EQ(result.filledQuantity, 0u);
+    EXPECT_EQ(result.restingQuantity, 0u);
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectEmptyBook(book_);
     EXPECT_EQ(rest(side_, 100, 50), result.orderID + 1);
@@ -120,18 +126,51 @@ TEST_P(MarketOrderTest, OnlyItsOwnSideHasOrders_NoTradesAndBookUntouched) {
 // --------------------------
 // Rejected
 // --------------------------
-TEST_P(MarketOrderTest, QuantityOfZeroOnAnEmptyBook_ThrowsAndConsumesNoID) {
-    expectInvalidArgument([&] { market(0); }, "quantity must be greater than zero");
+TEST_P(MarketOrderTest, QuantityOfZeroOnAnEmptyBook_IsRejectedAndConsumesNoID) {
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
 
     EXPECT_EQ(rest(side_, 100, 50), 1u);
 }
 
-TEST_P(MarketOrderTest, QuantityOfZeroWithOrdersToTake_ThrowsAndLeavesNoTrace) {
+TEST_P(MarketOrderTest, QuantityOfZeroWithOrdersToTake_IsRejectedAndLeavesNoTrace) {
     OrderID resting = rest(other_, 100, 50);
     Snapshot before = snapshotOf(book_);
 
-    expectInvalidArgument([&] { market(0); }, "quantity must be greater than zero");
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
 
     EXPECT_EQ(snapshotOf(book_), before);
     EXPECT_EQ(rest(other_, 100, 50), resting + 1);
+}
+
+TEST_P(MarketOrderTest, QuantityOfZero_NextAcceptedMarketOrderGetsTheIDItWouldHaveHad) {
+    rest(other_, 100, 50);
+    OrderID first = market(10).orderID;
+
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
+    expectOrderRejected(market(0), RejectReason::zeroQuantity);
+
+    EXPECT_EQ(market(10).orderID, first + 1);
+}
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(MarketOrderTest, Of5BillionOverTwoOrdersOf3Billion_TradesAndLevelKeepsTheRest) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    Trades trades = market(5'000'000'000).trades;
+
+    EXPECT_EQ(tradeQuantities(trades), (Quantities {3'000'000'000, 2'000'000'000}));
+    expectLevel(other_, 100, 1'000'000'000, 1);
+}
+
+TEST_P(MarketOrderTest, Of7BillionOverTwoOrdersOf3Billion_RemainderDiscarded) {
+    rest(other_, 100, 3'000'000'000);
+    rest(other_, 100, 3'000'000'000);
+
+    Trades trades = market(7'000'000'000).trades;
+
+    EXPECT_EQ(tradeQuantities(trades), (Quantities {3'000'000'000, 3'000'000'000}));
+    expectEmptyBook(book_);
 }

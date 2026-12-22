@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 #include <cstddef>
-#include "orderbook.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/types.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;
@@ -29,7 +29,9 @@ TEST_P(MatchingTest, GTC_SameQuantity_BothConsumed) {
 
     ASSERT_EQ(result.trades.size(), 1u);
     expectTrade(result.trades[0], result.orderID, resting, 100, 50);
-    EXPECT_EQ(result.status, OrderStatus::ok);
+    EXPECT_EQ(result.state, OrderState::filled);
+    EXPECT_EQ(result.filledQuantity, 50u);
+    EXPECT_EQ(result.restingQuantity, 0u);
     EXPECT_EQ(book_.getOrder(resting), nullptr);
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectLevel(other_, 100, 0, 0);
@@ -219,7 +221,10 @@ TEST_P(MatchingTest, IOC_LargerThanTheResting_RemainderDiscarded) {
 
     ASSERT_EQ(result.trades.size(), 1u);
     expectTrade(result.trades[0], result.orderID, resting, 100, 30);
-    EXPECT_EQ(result.status, OrderStatus::ok);
+    EXPECT_EQ(result.state, OrderState::cancelled);
+    EXPECT_EQ(result.cancelReason, CancelReason::unfilled);
+    EXPECT_EQ(result.filledQuantity, 30u);
+    EXPECT_EQ(result.restingQuantity, 0u);
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     expectEmptyBook(book_);
 }
@@ -252,4 +257,42 @@ TEST_P(MatchingTest, IOC_LimitInTheMiddle_LevelsBeyondItStay) {
     EXPECT_EQ(book_.getOrder(result.orderID), nullptr);
     EXPECT_EQ(levelsOf(book_, other_), at(Levels {{102, 100, 1}}));
     EXPECT_EQ(best(side_), nullptr);
+}
+
+// --------------------------
+// Quantities above 2^32
+// --------------------------
+TEST_P(MatchingTest, GTC_2BillionAgainstA6BillionResting_RestingKeepsTheRest) {
+    OrderID resting = rest(other_, 100, 6'000'000'000);
+
+    OrderResult result = add(OrderType::GTC, side_, 100, 2'000'000'000);
+
+    ASSERT_EQ(result.trades.size(), 1u);
+    expectTrade(result.trades[0], result.orderID, resting, 100, 2'000'000'000);
+    EXPECT_EQ(best(other_)->getRemainingQuantity(), 4'000'000'000u);
+    expectLevel(other_, 100, 4'000'000'000, 1);
+}
+
+TEST_P(MatchingTest, GTC_7BillionOverTwoLevels_EachTradeAbove2Pow32AndTheRemainderRests) {
+    rest(other_, 100, 5'000'000'000);
+    rest(other_, 101, 5'000'000'000);
+
+    OrderResult result = add(OrderType::GTC, side_, 101, 7'000'000'000);
+
+    EXPECT_EQ(tradePrices(result.trades), at(Prices {100, 101}));
+    EXPECT_EQ(tradeQuantities(result.trades), (Quantities {5'000'000'000, 2'000'000'000}));
+    expectLevel(other_, 101, 3'000'000'000, 1);
+    EXPECT_EQ(best(side_), nullptr);
+}
+
+TEST_P(MatchingTest, GTC_12BillionOverTwoLevels_BothTradesAbove2Pow32AndTheRemainderRests) {
+    rest(other_, 100, 5'000'000'000);
+    rest(other_, 101, 5'000'000'000);
+
+    OrderResult result = add(OrderType::GTC, side_, 101, 12'000'000'000);
+
+    EXPECT_EQ(tradeQuantities(result.trades), (Quantities {5'000'000'000, 5'000'000'000}));
+    expectLevel(side_, 101, 2'000'000'000, 1);
+    EXPECT_EQ(best(side_)->getRemainingQuantity(), 2'000'000'000u);
+    EXPECT_EQ(best(other_), nullptr);
 }

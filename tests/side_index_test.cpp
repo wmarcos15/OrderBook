@@ -8,9 +8,9 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include "bitmap.hpp"
-#include "side_index.hpp"
-#include "types.hpp"
+#include "orderbook/detail/bitmap.hpp"
+#include "orderbook/detail/side_index.hpp"
+#include "orderbook/types.hpp"
 
 using orderbook::Side;
 using orderbook::detail::Bitmap;

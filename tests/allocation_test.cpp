@@ -6,17 +6,21 @@
 #include <map>
 #include <new>
 #include <optional>
+#include <random>
 #include <set>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
-#include "order_queue.hpp"
-#include "node_pool.hpp"
-#include "orderbook.hpp"
-#include "price_levels.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/order_table.hpp"
+#include "orderbook/detail/node_pool.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/detail/price_levels.hpp"
+#include "feed_copy.hpp"
 #include "queue_test_utils.hpp"
 #include "test_utils.hpp"
-#include "types.hpp"
+#include "orderbook/types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::test;
@@ -103,12 +107,17 @@ static std::size_t allocationsOf(Action action) {
     return allocations;
 }
 
-// The table has a page per 4096 IDs, so this ID needs a new one and the list to grow
+// Opens a page: the directory grows, and a thin page before it hands its orders to the overflow
 constexpr OrderID FIRST_OF_A_PAGE = 4'096;
+
+constexpr std::size_t THRESHOLD = 32; // a page that is not the newest moves at 32 orders or fewer
 
 // Small windows, so that a few orders reach the levels outside them
 constexpr BookConfig WINDOW_OF_64 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 64};
 constexpr BookConfig WINDOW_OF_256 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 256};
+
+constexpr BookConfig FEED_ON {1, 1, 100'000, SelfTradePolicy::cancelNewest, 65'536, true};
+constexpr BookConfig FEED_ON_WINDOW_OF_64 {1, 1, 100'000, SelfTradePolicy::cancelNewest, 64, true};
 
 class AllocationTest : public SidedBookTest {
 protected:
@@ -125,6 +134,13 @@ protected:
     // Orders that do not rest, until the next one gets that ID
     void burnIDsUpTo(OrderBook& book, OrderID next) const {
         while (send(book, OrderType::IOC, 1, 1).orderID + 1 < next) {}
+    }
+
+    void restOnAPageAndOpenTheNext(OrderBook& book, std::size_t count) const {
+        for (std::size_t i {0}; i < count; ++i)
+            restOther(book, 100, 1);
+        burnIDsUpTo(book, FIRST_OF_A_PAGE);
+        send(book, OrderType::GTC, 90, 5);
     }
 
     // Every order of the book is found by its ID, and the levels add up to them
@@ -177,6 +193,31 @@ protected:
         }
         EXPECT_GT(failures, 0u);
     }
+
+    void expectFeedAgrees(const OrderBook& book, const BookSnapshot& before) const {
+        BookCopy copy(before);
+        for (const BookEvent& event : book.events()) {
+            if (event.sequence > before.sequence) copy.apply(event);
+        }
+        EXPECT_EQ(copy.snapshot(), book.getSnapshot());
+    }
+
+    // Not cleared, so the call can be the one that grows the buffer
+    template<typename Prepare, typename Action, typename Check>
+    void failEachAllocationWithFeed(Prepare prepare, Action action, Check check, const BookConfig& config = FEED_ON) {
+        std::optional<BookSnapshot> announced;
+        failEachAllocation(
+            [&](OrderBook& book) {
+                prepare(book);
+                announced = book.getSnapshot();
+            },
+            action,
+            [&](const OrderBook& book) {
+                check(book);
+                expectFeedAgrees(book, *announced);
+            },
+            config);
+    }
 };
 
 INSTANTIATE_FOR_BOTH_SIDES(AllocationTest);
@@ -212,6 +253,24 @@ TEST_P(AllocationTest, AddOrderThatRestsFar_Fails_NothingChanges) {
             EXPECT_EQ(book.getOrder(FAR), nullptr);
         },
         BookConfig {1, 1, 100'000, SelfTradePolicy::cancelNewest, 64});
+}
+
+TEST_P(AllocationTest, AddThatOpensAPageAfterAThinOne_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocation(
+        [&](OrderBook& book) {
+            for (Price price : {90, 91, 92})
+                send(book, OrderType::GTC, price, 5);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 100, 10); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            for (OrderID id {1}; id <= 3; ++id)
+                EXPECT_NE(book.getOrder(id), nullptr) << "order " << id;
+            EXPECT_EQ(book.getOrder(FIRST_OF_A_PAGE), nullptr);
+        });
 }
 
 // The first order takes the first chunk of the pool and the first page
@@ -270,6 +329,25 @@ TEST_P(AllocationTest, ModifyThatMovesAnOrder_Fails_OriginalStays) {
         [&](const OrderBook& book) {
             EXPECT_EQ(snapshotOf(book), before);
             EXPECT_NE(book.getOrder(id), nullptr);
+        });
+}
+
+// Only the cancel of the original, after the replacement opened the next page, takes its page to the threshold
+TEST_P(AllocationTest, ModifyThatLeavesAPageThin_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    constexpr OrderID ORIGINAL = 1;
+    failEachAllocation(
+        [&](OrderBook& book) {
+            for (std::size_t i {0}; i < THRESHOLD + 1; ++i)
+                send(book, OrderType::GTC, 90, 5);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(ORIGINAL, at(95), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(ORIGINAL), nullptr);
+            EXPECT_EQ(book.getOrder(FIRST_OF_A_PAGE), nullptr);
         });
 }
 
@@ -408,6 +486,271 @@ TEST_P(AllocationTest, ModifyThatCancelsOwnOrders_Fails_OriginalStaysOnlyIfNothi
 }
 
 // --------------------------
+// Allocations that fail with the feed on
+// --------------------------
+// The first message of the book makes its buffer allocate
+TEST_P(AllocationTest, FirstOrderWithTheFeed_Fails_BookStaysEmptyAndAnnouncesNothing) {
+    failEachAllocationWithFeed(
+        [](OrderBook&) {},
+        [&](OrderBook& book) { send(book, OrderType::GTC, 100, 10); },
+        [](const OrderBook& book) {
+            expectEmptyBook(book);
+            EXPECT_TRUE(book.events().empty());
+        });
+}
+
+TEST_P(AllocationTest, AddOrderThatRestsWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 100, 10); },
+        [&](const OrderBook& book) { EXPECT_EQ(snapshotOf(book), before); });
+}
+
+TEST_P(AllocationTest, AddThatOpensAPageAfterAThinOneWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            for (Price price : {90, 91, 92})
+                send(book, OrderType::GTC, price, 5);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 100, 10); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            for (OrderID id {1}; id <= 3; ++id)
+                EXPECT_NE(book.getOrder(id), nullptr) << "order " << id;
+        });
+}
+
+TEST_P(AllocationTest, AddOrderThatRestsFarWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    constexpr OrderID FAR = 3;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            send(book, OrderType::GTC, 80, 5);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 20, 10); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_EQ(book.getOrder(FAR), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, OrderThatMovesTheWindowWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    constexpr OrderID MOVING = 4;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 50'000, 5);
+            send(book, OrderType::GTC, 49'990, 5);
+            send(book, OrderType::GTC, 49'980, 5);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 50'028, 10); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_EQ(book.getOrder(MOVING), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, AddOrderThatTradesAndRestsWithTheFeed_Fails_FeedAgreesWithTheBook) {
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            for (Price price : {100, 101, 102, 103, 104})
+                restOther(book, price, 10);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+        },
+        [&](OrderBook& book) { send(book, OrderType::GTC, 104, 100); },
+        [](const OrderBook&) {});
+}
+
+TEST_P(AllocationTest, SweepWithTheFeed_Fails_FeedAgreesWithTheBook) {
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            for (Price price : {100, 101, 102, 103, 104})
+                restOther(book, price, 10);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 104, 45); },
+        [](const OrderBook&) {});
+}
+
+TEST_P(AllocationTest, FirstTradeWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            restOther(book, 100, 10);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 100, 10); },
+        [&](const OrderBook& book) { EXPECT_EQ(snapshotOf(book), before); });
+}
+
+TEST_P(AllocationTest, FirstSelfTradeCancelledWithTheFeed_Fails_NothingChanges) {
+    std::optional<Snapshot> before;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
+            book.addOrder(OWNER, OrderType::GTC, other_, at(100), 10);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 100, 10); },
+        [&](const OrderBook& book) { EXPECT_EQ(snapshotOf(book), before); });
+}
+
+TEST_P(AllocationTest, SelfTradesCancelledBeforeATradeWithTheFeed_Fails_FeedAgreesWithTheBook) {
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
+            for (Price price : {100, 101, 102})
+                book.addOrder(OWNER, OrderType::GTC, other_, at(price), 10);
+            restOther(book, 103, 10);
+        },
+        [&](OrderBook& book) { send(book, OrderType::IOC, 103, 10); },
+        [](const OrderBook&) {});
+}
+
+TEST_P(AllocationTest, CancelWithTheFeed_Fails_OrderStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 5).orderID;
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.cancelOrder(id); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+        });
+}
+
+TEST_P(AllocationTest, ModifyThatShrinksWithTheFeed_Fails_QuantityStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 5).orderID;
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(90), 3); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            ASSERT_NE(book.getOrder(id), nullptr);
+            EXPECT_EQ(book.getOrder(id)->getRemainingQuantity(), 5u);
+        });
+}
+
+TEST_P(AllocationTest, ModifyThatMovesAnOrderWithTheFeed_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 5).orderID;
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(95), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+        });
+}
+
+TEST_P(AllocationTest, ModifyThatMovesAnOrderFarWithTheFeed_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    constexpr OrderID REPLACEMENT = 3;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            send(book, OrderType::GTC, 90, 5);
+            id = send(book, OrderType::GTC, 80, 5).orderID;
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(20), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+            EXPECT_EQ(book.getOrder(REPLACEMENT), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, ModifyThatMovesTheWindowWithTheFeed_Fails_OriginalStays) {
+    std::optional<Snapshot> before;
+    OrderID id {0};
+    constexpr OrderID REPLACEMENT = 4;
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 50'000, 5).orderID;
+            send(book, OrderType::GTC, 49'990, 5);
+            send(book, OrderType::GTC, 49'980, 5);
+            before = snapshotOf(book);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(50'028), 5); },
+        [&](const OrderBook& book) {
+            EXPECT_EQ(snapshotOf(book), before);
+            EXPECT_NE(book.getOrder(id), nullptr);
+            EXPECT_EQ(book.getOrder(REPLACEMENT), nullptr);
+        },
+        FEED_ON_WINDOW_OF_64);
+}
+
+TEST_P(AllocationTest, ModifyThatCrossesWithTheFeed_Fails_OriginalStaysOnlyIfNothingWasTraded) {
+    OrderID id {0};
+    std::size_t kept {0};
+    std::size_t gone {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            id = send(book, OrderType::GTC, 90, 60).orderID;
+            for (Price price : {100, 101, 102, 103, 104})
+                restOther(book, price, 10);
+            burnIDsUpTo(book, FIRST_OF_A_PAGE);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(104), 60); },
+        [&](const OrderBook& book) {
+            bool untouched = levelsOf(book, other_).size() == 5;
+            EXPECT_EQ(book.getOrder(id) != nullptr, untouched);
+            ++(untouched ? kept : gone);
+        });
+
+    EXPECT_GT(kept, 0u);
+    EXPECT_GT(gone, 0u);
+}
+
+TEST_P(AllocationTest, ModifyThatCancelsOwnOrdersWithTheFeed_Fails_OriginalStaysOnlyIfNothingWasCancelled) {
+    OrderID id {0};
+    std::size_t kept {0};
+    std::size_t gone {0};
+    failEachAllocationWithFeed(
+        [&](OrderBook& book) {
+            book.setSelfTradePolicy(OWNER, SelfTradePolicy::cancelOldest);
+            id = send(book, OrderType::GTC, 90, 60).orderID;
+            for (Price price : {100, 101, 102, 103, 104})
+                book.addOrder(OWNER, OrderType::GTC, other_, at(price), 10);
+        },
+        [&](OrderBook& book) { book.modifyOrder(id, at(104), 60); },
+        [&](const OrderBook& book) {
+            bool untouched = levelsOf(book, other_).size() == 5;
+            EXPECT_EQ(book.getOrder(id) != nullptr, untouched);
+            ++(untouched ? kept : gone);
+        });
+
+    EXPECT_GT(kept, 0u);
+    EXPECT_GT(gone, 0u);
+}
+
+// --------------------------
 // Allocations that are not made
 // --------------------------
 TEST_P(AllocationTest, OrdersThatNeitherRestNorTrade_AllocateNothing) {
@@ -425,6 +768,30 @@ TEST_P(AllocationTest, RestCancelAndModify_WithRoomInThePoolAndTable_AllocateNot
     EXPECT_EQ(allocationsOf([&] { send(book, OrderType::GTC, 91, 10); }), 0u);
     EXPECT_EQ(allocationsOf([&] { book.modifyOrder(id, at(95), 10); }), 0u);
     EXPECT_EQ(allocationsOf([&] { book.cancelOrder(id + 1); }), 0u);
+}
+
+// The room in the overflow was made by the insert that opened the next page
+TEST_P(AllocationTest, CancelThatMovesAPage_AllocatesNothing) {
+    OrderBook book;
+    restOnAPageAndOpenTheNext(book, THRESHOLD + 1);
+
+    EXPECT_EQ(allocationsOf([&] { book.cancelOrder(1); }), 0u);
+    EXPECT_NE(book.getOrder(2), nullptr);
+}
+
+// A trade allocates its list of trades, so the baseline is the same trade on a page that stays above the threshold
+TEST_P(AllocationTest, TradeThatMovesAPage_AllocatesNothing) {
+    OrderBook moving;
+    OrderBook staying;
+    restOnAPageAndOpenTheNext(moving, THRESHOLD + 1);
+    restOnAPageAndOpenTheNext(staying, THRESHOLD + 3);
+
+    std::size_t baseline = allocationsOf([&] { send(staying, OrderType::IOC, 100, 2); });
+    std::size_t withMove = allocationsOf([&] { send(moving, OrderType::IOC, 100, 2); });
+
+    EXPECT_EQ(withMove, baseline);
+    EXPECT_EQ(moving.getOrder(1), nullptr);
+    EXPECT_NE(moving.getOrder(3), nullptr);
 }
 
 // The first level outside the window makes the first chunk of the pool of the map
@@ -474,7 +841,7 @@ struct LevelState {
     Side side;
     Price price;
     Quantity quantity;
-    Quantity count;
+    std::size_t count;
     std::vector<OrderID> ids;
 
     bool operator==(const LevelState&) const = default;
@@ -490,8 +857,7 @@ std::vector<LevelState> stateOf(const detail::PriceLevels& levels) {
         for (; cursor.level != nullptr; cursor = (side == Side::buy) ? levels.after<Side::buy>(cursor) : levels.after<Side::sell>(cursor)) {
             EXPECT_EQ(cursor.level, levels.levelOf(side, cursor.price)) << "price " << cursor.price;
             for (const detail::OrderNode* node = cursor.level->queue.head; node != nullptr; node = node->next) {
-                EXPECT_EQ(node->level, &cursor.level->queue) << "order " << node->order.getID();
-                EXPECT_EQ(node->levelData, &cursor.level->data) << "order " << node->order.getID();
+                EXPECT_EQ(node->level, cursor.level) << "order " << node->order.getID();
             }
             state.push_back({side, cursor.price, cursor.level->data.qty_, cursor.level->data.count_, forwardIDs(cursor.level->queue)});
         }
@@ -563,6 +929,107 @@ TEST(MoveAllocationTest, MoveWithNothingToPushOut_AllocatesNothing) {
 
     EXPECT_EQ(allocationsOf([&] { levels.moveTo(5'020); }), 0u);
     EXPECT_EQ(allocationsOf([&] { levels.moveTo(4'990); }), 0u);
+}
+
+// --------------------------
+// Order table
+// --------------------------
+// Pages of 16 IDs that move at 4 orders or fewer
+using SparseTable = detail::OrderTable<16, 4>;
+
+static void expectTableMatches(const SparseTable& table, const std::unordered_map<OrderID, detail::OrderNode*>& reference, OrderID last) {
+    for (OrderID id {0}; id <= last + 20; ++id) {
+        auto it = reference.find(id);
+        detail::OrderNode* expected = (it == reference.end()) ? nullptr : it->second;
+        ASSERT_EQ(table.find(id), expected) << "id " << id;
+    }
+}
+
+TEST(OrderTableAllocationTest, RandomStream_OnlyInsertsFailAndFindMatchesAReferenceMap) {
+    constexpr std::size_t COUNT = 400;
+    constexpr std::size_t KEPT_ONE_IN = 20;
+    std::mt19937 idGenerator(1);
+    std::vector<OrderID> ids;
+    OrderID next {1};
+    for (std::size_t i {0}; i < COUNT; ++i) {
+        ids.push_back(next);
+        next += 1 + idGenerator() % 3;
+    }
+    std::vector<detail::OrderNode> nodes;
+    nodes.reserve(COUNT);
+    for (OrderID id : ids)
+        nodes.push_back(makeNode(id));
+
+    std::size_t failures {0};
+    std::size_t erasesThatMove {0};
+    for (std::size_t allocation {1}; ; ++allocation) {
+        SCOPED_TRACE(::testing::Message() << "allocation " << allocation);
+        std::mt19937 generator(2);
+        SparseTable table;
+        std::unordered_map<OrderID, detail::OrderNode*> reference;
+        std::vector<OrderID> live;
+        std::vector<OrderID> kept;
+        std::size_t failuresHere {0};
+
+        auto erase = [&](OrderID id) {
+            std::size_t before = table.overflowSize();
+            EXPECT_EQ(allocationsOf([&] { table.erase(id); }), 0u) << "erase " << id;
+            if (table.overflowSize() > before) ++erasesThatMove;
+            reference.erase(id);
+        };
+
+        for (std::size_t i {0}; i < COUNT; ++i) {
+            if (failsAt(allocation, [&] { table.insert(ids[i], &nodes[i]); })) {
+                ++failuresHere;
+                expectTableMatches(table, reference, ids[i]);
+                table.insert(ids[i], &nodes[i]);
+            }
+            reference[ids[i]] = &nodes[i];
+            if (i % KEPT_ONE_IN == 0) kept.push_back(ids[i]);
+            else live.push_back(ids[i]);
+
+            if (live.empty() || generator() % 3 == 0) continue;
+            std::size_t pick = generator() % live.size();
+            OrderID victim = live[pick];
+            live[pick] = live.back();
+            live.pop_back();
+            erase(victim);
+        }
+        expectTableMatches(table, reference, ids.back());
+
+        for (OrderID id : live)
+            erase(id);
+        for (OrderID id : kept)
+            erase(id);
+        expectTableMatches(table, reference, ids.back());
+
+        if (failuresHere == 0) break;
+        failures += failuresHere;
+    }
+    EXPECT_GT(failures, 0u);
+    EXPECT_GT(erasesThatMove, 0u);
+}
+
+// Every page is empty, so the insert drops the whole directory, but making room for the far page fails first
+TEST(OrderTableAllocationTest, FarPageAfterEveryPageEmptied_Fails_LowerIDStillFindsTheOverflow) {
+    std::vector<detail::OrderNode> nodes;
+    for (OrderID id {16}; id <= 32; ++id)
+        nodes.push_back(makeNode(id));
+    SparseTable table;
+    for (detail::OrderNode& node : nodes)
+        table.insert(node.order.getID(), &node);
+    for (OrderID id {16}; id <= 27; ++id)
+        table.erase(id);
+    table.erase(32);
+    detail::OrderNode far = makeNode(16'000);
+    detail::OrderNode low = makeNode(20);
+
+    ASSERT_TRUE(failsAt(1, [&] { table.insert(16'000, &far); }));
+    table.insert(20, &low);
+
+    for (OrderID id {28}; id <= 31; ++id)
+        EXPECT_EQ(table.find(id), &nodes[id - 16]) << "id " << id;
+    EXPECT_EQ(table.find(20), &low);
 }
 
 // --------------------------

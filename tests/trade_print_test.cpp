@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <string>
-#include "trade.hpp"
-#include "types.hpp"
+#include "orderbook/trade.hpp"
+#include "orderbook/types.hpp"
 
 using namespace orderbook;
 

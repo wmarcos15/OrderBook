@@ -7,7 +7,7 @@
 #include "rng.hpp"
 
 #ifdef ORDERBOOK_BENCH_COUNTERS
-#include "bench_counters.hpp"
+#include "orderbook/detail/bench_counters.hpp"
 #endif
 
 #include <algorithm>

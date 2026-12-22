@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="596" viewBox="0 0 1536 596" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title">
+<title id="title">A page's life: a page that is not the newest and drops to 32 orders moves them to the overflow and becomes a spare; the next new page takes the spare, and the empty entry at the front is dropped</title>
+<rect width="1536" height="596" fill="#ffffff"/>
+<text x="64" y="84.7" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start"><tspan>A page's life</tspan></text>
+<text x="64" y="110.9" font-size="14" font-weight="400" fill="#57606a" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">page = ID / 4096</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">  ·  </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">slot = ID % 4096</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">  ·  </tspan><tspan>ID 12,301 is page 3, slot 13. IDs only go up, so new orders land in the newest page.</tspan></text>
+<rect x="320.5" y="140.5" width="687" height="391" rx="16" fill="#eef4ff" stroke="#c7d7fb"/>
+<text x="336" y="168.2" font-size="15" font-weight="400" fill="#1d4ed8" text-anchor="start"><tspan font-weight="700">Directory</tspan></text>
+<text x="1140.0" y="168.2" font-size="15" font-weight="400" fill="#1d4ed8" text-anchor="middle"><tspan font-weight="700">Overflow</tspan></text>
+<text x="1372.0" y="168.2" font-size="15" font-weight="400" fill="#1d4ed8" text-anchor="middle"><tspan font-weight="700">Free pages</tspan></text>
+<text x="64" y="232.2" font-size="15" font-weight="400" fill="#1f2328" text-anchor="start"><tspan font-weight="700">Before</tspan></text>
+<text x="64" y="254.9" font-size="14" font-weight="400" fill="#57606a" text-anchor="start"><tspan>page 3 is the newest</tspan></text>
+<rect x="336.75" y="196.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="412.0" y="234.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 1</tspan></text>
+<text x="412.0" y="256.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>34 orders</tspan></text>
+<rect x="504.75" y="196.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="580.0" y="234.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 2</tspan></text>
+<text x="580.0" y="256.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>2,010 orders</tspan></text>
+<rect x="672.75" y="196.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="748.0" y="223.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 3</tspan></text>
+<text x="748.0" y="245.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>1,200 orders</tspan></text>
+<text x="748.0" y="267.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">newest</tspan></text>
+<rect x="1040.75" y="196.75" width="198.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1140.0" y="245.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>5 orders</tspan></text>
+<rect x="1272.75" y="196.75" width="198.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1372.0" y="245.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>1 spare</tspan></text>
+<text x="64" y="344.2" font-size="15" font-weight="400" fill="#1f2328" text-anchor="start"><tspan font-weight="700">2 orders of page 1 leave</tspan></text>
+<text x="64" y="366.9" font-size="14" font-weight="400" fill="#57606a" text-anchor="start"><tspan>32 left: too few for a page</tspan></text>
+<rect x="336.75" y="308.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="412.0" y="346.0" font-size="15" fill="#57606a" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 1</tspan></text>
+<text x="412.0" y="368.0" font-size="15" fill="#57606a" text-anchor="middle"><tspan>no page</tspan></text>
+<rect x="504.75" y="308.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="580.0" y="346.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 2</tspan></text>
+<text x="580.0" y="368.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>2,010 orders</tspan></text>
+<rect x="672.75" y="308.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="748.0" y="335.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 3</tspan></text>
+<text x="748.0" y="357.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>1,200 orders</tspan></text>
+<text x="748.0" y="379.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">newest</tspan></text>
+<rect x="1040.75" y="308.75" width="198.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1140.0" y="346.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">37 orders</tspan></text>
+<text x="1140.0" y="368.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 1's 32 came here</tspan></text>
+<rect x="1272.75" y="308.75" width="198.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1372.0" y="346.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">2 spares</tspan></text>
+<text x="1372.0" y="368.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 1's memory</tspan></text>
+<text x="64" y="456.2" font-size="15" font-weight="400" fill="#1f2328" text-anchor="start"><tspan font-weight="700">Order 16,384 arrives</tspan></text>
+<text x="64" y="478.9" font-size="14" font-weight="400" fill="#57606a" text-anchor="start"><tspan>the first ID of page 4</tspan></text>
+<text x="412.0" y="468.9" font-size="14" font-weight="400" fill="#57606a" text-anchor="middle"><tspan>dropped</tspan></text>
+<rect x="504.75" y="420.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="580.0" y="458.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 2</tspan></text>
+<text x="580.0" y="480.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>2,010 orders</tspan></text>
+<rect x="672.75" y="420.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="748.0" y="458.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 3</tspan></text>
+<text x="748.0" y="480.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>1,200 orders</tspan></text>
+<rect x="840.75" y="420.75" width="150.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="916.0" y="447.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 4</tspan></text>
+<text x="916.0" y="469.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">1 order</tspan></text>
+<text x="916.0" y="491.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">newest</tspan></text>
+<rect x="1040.75" y="420.75" width="198.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1140.0" y="469.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>37 orders</tspan></text>
+<rect x="1272.75" y="420.75" width="198.5" height="86.5" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1372.0" y="458.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">1 spare</tspan></text>
+<text x="1372.0" y="480.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">page 4 took one</tspan></text>
+</svg>

@@ -1,6 +1,10 @@
 #pragma once
 #include "bench_abi.h"
-#include "orderbook.hpp" // the tag's own header, found through the include path
+#if __has_include("orderbook/orderbook.hpp")
+#include "orderbook/orderbook.hpp"
+#else
+#include "orderbook.hpp" // releases up to v2.3.1
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -11,9 +15,14 @@
 #include <vector>
 
 // BENCH_API says which generation of the engine this library is built against:
-// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0, v2.3.1 and main (price window)
+// 1 = v1.0.0 (no owners, no band), 2 = v2.0.0 to v2.2.1, 3 = v2.3.0 to v3 (price window),
+// 4 = main (rejects bad orders instead of throwing)
 #ifndef BENCH_API
-#error "BENCH_API must be 1, 2 or 3"
+#error "BENCH_API must be 1, 2, 3 or 4"
+#endif
+
+#if defined(BENCH_FEED) && BENCH_API < 4
+#error "BENCH_FEED needs BENCH_API 4: older tags have no feed"
 #endif
 
 namespace bench {
@@ -29,7 +38,7 @@ using EngineType = orderbook::OrderType;
 #endif
 
 constexpr std::uint32_t DEFAULT_WINDOW = 65'536;
-#if BENCH_API == 3
+#if BENCH_API >= 3
 constexpr std::uint32_t MAX_WINDOW     = 262'144; // 2^18: the largest window the engine questions use, about 10 MB a book
 #else
 constexpr std::uint32_t MAX_WINDOW     = 65'536;
@@ -61,7 +70,7 @@ struct AddResult {
 
 struct Level {
     std::int32_t price;
-    std::uint32_t qty;
+    std::uint64_t qty;
     std::size_t count;
 };
 
@@ -139,15 +148,27 @@ private:
         engine.tickSize = config.tick;
         engine.minPrice = config.min_price;
         engine.maxPrice = config.max_price;
-#if BENCH_API == 3
+#if BENCH_API >= 3
         engine.windowSize = config.window;
+#endif
+#ifdef BENCH_FEED
+        engine.feed = true;
 #endif
         return EngineBook(engine);
 #endif
     }
 
+    // Out of line: a throw in the calls below keeps them from being inlined in the timed loops
+    [[noreturn, gnu::noinline]] static void throwRejected(const char* message) {
+        throw std::invalid_argument(message);
+    }
+
     template<typename Result>
-    static AddResult summarise(const Result& result) {
+    [[gnu::always_inline]] static AddResult summarise(const Result& result) {
+#if BENCH_API >= 4
+        // Older tags throw on a bad order, and the harness counts that as an engine error
+        if (result.state == orderbook::OrderState::rejected) throwRejected("order rejected");
+#endif
         AddResult out;
         out.id = result.orderID;
         out.trades = static_cast<std::uint32_t>(result.trades.size());
@@ -156,6 +177,13 @@ private:
     }
 
     static EngineSide sideOf(bool sell) {return sell ? EngineSide::sell : EngineSide::buy;}
+
+    // As the runner would: read after every call
+    void drainEvents() {
+#ifdef BENCH_FEED
+        book_.clearEvents();
+#endif
+    }
 
 #if BENCH_API == 1
     // v1 takes any positive price, so the adapter throws like v2 does
@@ -177,6 +205,11 @@ public:
 
     std::size_t size() const {return book_.size();}
 
+#ifdef BENCH_FEED
+    bool feedOn() const {return book_.getBookConfig().feed;}
+    std::size_t pendingEvents() const {return book_.events().size();}
+#endif
+
     // 0 when the side is empty
     std::int32_t bestBid() const {
         auto order = book_.getBestBid();
@@ -188,7 +221,7 @@ public:
         return order ? order->getPrice() : 0;
     }
 
-    std::uint32_t levelQty(bool sell, std::int32_t price) const {
+    std::uint64_t levelQty(bool sell, std::int32_t price) const {
         return book_.getLevelQuantity(sideOf(sell), price);
     }
 
@@ -201,37 +234,54 @@ public:
     }
 #endif
 
-    AddResult add(std::uint32_t owner, bool ioc, bool sell, std::int32_t price, std::uint32_t qty) {
+    [[gnu::always_inline]] AddResult add(std::uint32_t owner, bool ioc, bool sell, std::int32_t price,
+            std::uint32_t qty) {
         EngineType type = ioc ? EngineType::IOC : EngineType::GTC;
 #if BENCH_API == 1
         (void)owner;
         requireInBand(price);
-        return summarise(book_.addOrder(type, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(type, sideOf(sell), price, qty));
 #else
-        return summarise(book_.addOrder(owner, type, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(owner, type, sideOf(sell), price, qty));
 #endif
+        drainEvents();
+        return out;
     }
 
     AddResult addFok(std::uint32_t owner, bool sell, std::int32_t price, std::uint32_t qty) {
 #if BENCH_API == 1
         (void)owner;
         requireInBand(price);
-        return summarise(book_.addOrder(EngineType::FOK, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(EngineType::FOK, sideOf(sell), price, qty));
 #else
-        return summarise(book_.addOrder(owner, EngineType::FOK, sideOf(sell), price, qty));
+        AddResult out = summarise(book_.addOrder(owner, EngineType::FOK, sideOf(sell), price, qty));
 #endif
+        drainEvents();
+        return out;
     }
 
-    void cancel(std::uint64_t id) {book_.cancelOrder(id);}
+    void cancel(std::uint64_t id) {
+        book_.cancelOrder(id);
+        drainEvents();
+    }
 
     // False when the order is not in the book. A move gets a new ID, which goes in out.
-    bool modify(std::uint64_t id, std::int32_t price, std::uint32_t qty, AddResult& out) {
+    [[gnu::always_inline]] bool modify(std::uint64_t id, std::int32_t price, std::uint32_t qty, AddResult& out) {
 #if BENCH_API == 1
         requireInBand(price);
 #endif
         auto result = book_.modifyOrder(id, price, qty);
+        drainEvents();
+#if BENCH_API >= 4
+        if (result.state == orderbook::OrderState::rejected) {
+            if (result.rejectReason == orderbook::RejectReason::unknownOrder) return false;
+            throwRejected("modify rejected");
+        }
+        out = summarise(result);
+#else
         if (!result) return false;
         out = summarise(*result);
+#endif
         return true;
     }
 };

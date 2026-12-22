@@ -1,8 +1,8 @@
 #pragma once
-#include "bitmap.hpp"
-#include "order_queue.hpp"
-#include "side_index.hpp"
-#include "types.hpp"
+#include "orderbook/detail/bitmap.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/detail/side_index.hpp"
+#include "orderbook/types.hpp"
 
 #include <bit>
 #include <cassert>
@@ -53,8 +53,7 @@ private:
         assert(to.queue.empty());
         to = from;
         for (OrderNode* node = to.queue.head; node != nullptr; node = node->next) {
-            node->level = &to.queue;
-            node->levelData = &to.data;
+            node->level = &to;
         }
         from = Level {};
     }
@@ -122,16 +121,16 @@ public:
     // Tells the window from the outside without dividing, as the hot paths need
     bool holds(const OrderNode* node) const {
         if (levels_.empty()) return false;
-        const LevelData* data = node->levelData;
-        return std::greater_equal<const LevelData*>()(data, &levels_.front().data)
-            && std::less_equal<const LevelData*>()(data, &levels_.back().data);
+        const Level* level = node->level;
+        return std::greater_equal<const Level*>()(level, &levels_.front())
+            && std::less_equal<const Level*>()(level, &levels_.back());
     }
 
     Price basePrice() const {
         return static_cast<Price>(base_ * tickSize_);
     }
 
-    std::size_t positionOf(Price price) const {
+    [[gnu::always_inline]] std::size_t positionOf(Price price) const {
         // A moved-from window has no slots
         if (levels_.empty()) return NONE;
         // Checked first: the division would round it down to a tick
@@ -176,8 +175,7 @@ public:
         Level& level = levels_[slotOf(position)];
         bool wasEmpty = level.queue.empty();
 
-        node->level = &level.queue;
-        node->levelData = &level.data;
+        node->level = &level;
         level.queue.pushBack(node);
         ++level.data.count_;
         level.data.qty_ += node->order.getRemainingQuantity();
@@ -188,18 +186,24 @@ public:
     static void fill(OrderNode* node, Quantity quantity) {
         assert(quantity <= node->order.getRemainingQuantity());
         node->order.fill(quantity);
-        node->levelData->qty_ -= quantity;
+        node->level->data.qty_ -= quantity;
+    }
+
+    static void reduce(OrderNode* node, Quantity quantity) {
+        assert(quantity <= node->order.getRemainingQuantity());
+        node->order.reduce(quantity);
+        node->level->data.qty_ -= quantity;
     }
 
     [[gnu::always_inline]] void remove(OrderNode* node) {
-        node->level->unlink(node);
-        --node->levelData->count_;
-        node->levelData->qty_ -= node->order.getRemainingQuantity();
+        Level& level = *node->level;
+        level.queue.unlink(node);
+        --level.data.count_;
+        level.data.qty_ -= node->order.getRemainingQuantity();
 
-        if (!node->level->empty()) return;
+        if (!level.queue.empty()) return;
         // Slots wrap around the ring, so the position comes from the slot without dividing
-        std::size_t offset = reinterpret_cast<const char*>(node->levelData) - reinterpret_cast<const char*>(&levels_.front().data);
-        std::int64_t slot = static_cast<std::int64_t>(offset / sizeof(Level));
+        std::int64_t slot = &level - levels_.data();
         std::size_t position = static_cast<std::size_t>(slot - base_) & (levels_.size() - 1);
         assert(position == positionOf(node->order.getPrice()));
         removeFromIndex(node->order.getSide(), position);

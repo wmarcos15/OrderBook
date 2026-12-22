@@ -4,7 +4,7 @@
 #include "platform.hpp"
 
 #ifdef ORDERBOOK_BENCH_COUNTERS
-#include "bench_counters.hpp"
+#include "orderbook/detail/bench_counters.hpp"
 #endif
 
 #include <algorithm>
@@ -163,6 +163,15 @@ inline std::uint64_t plainRange(Book* const* books, const bench_record* recs, st
 }
 
 #ifdef ORDERBOOK_BENCH_COUNTERS
+// A page allocated, freed or moved. Libraries from before the overflow only count allocations
+template<typename Counters>
+bool tableChanged(const Counters& before, const Counters& after) {
+    if (after.tablePages != before.tablePages) return true;
+    if constexpr (requires {after.tablePagesFreed; after.tableMoves;})
+        return after.tablePagesFreed != before.tablePagesFreed || after.tableMoves != before.tableMoves;
+    return false;
+}
+
 // Labels: one byte per op with what the engine did, from the counters before and after
 [[gnu::noinline]] std::uint64_t timedLabels(Book* const* books, const bench_record* recs, std::size_t n,
         std::uint64_t base, const std::uint64_t* newCalls, std::uint8_t* bits, std::uint64_t checksum) {
@@ -181,7 +190,7 @@ inline std::uint64_t plainRange(Book* const* books, const bench_record* recs, st
             if (counters.mapLevels != before.mapLevels) bit |= labelMapLevel;
             if (counters.poolChunks != before.poolChunks) bit |= labelPoolChunk;
             if (counters.nodeChunks != before.nodeChunks) bit |= labelNodeChunk;
-            if (counters.tablePages != before.tablePages) bit |= labelTablePage;
+            if (tableChanged(before, counters)) bit |= labelTablePage;
             if (applied.trades >= 1) bit |= labelTrade;
             if (applied.trades >= 2) bit |= labelTrades;
             bits[i] = bit;
@@ -343,8 +352,8 @@ class Replay {
                     Book& book = books_.at(expected.book);
                     std::int32_t bid = book.bestBid();
                     std::int32_t ask = book.bestAsk();
-                    std::uint32_t bidQty = bid != 0 ? book.levelQty(false, bid) : 0;
-                    std::uint32_t askQty = ask != 0 ? book.levelQty(true, ask) : 0;
+                    std::uint64_t bidQty = bid != 0 ? book.levelQty(false, bid) : 0;
+                    std::uint64_t askQty = ask != 0 ? book.levelQty(true, ask) : 0;
                     std::uint32_t resting = static_cast<std::uint32_t>(book.size());
 
                     if (bid != expected.best_bid || ask != expected.best_ask || bidQty != expected.bid_qty

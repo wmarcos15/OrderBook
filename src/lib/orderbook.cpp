@@ -1,7 +1,8 @@
-#include "orderbook.hpp"
-#include "order.hpp"
-#include "types.hpp"
+#include "orderbook/orderbook.hpp"
+#include "orderbook/order.hpp"
+#include "orderbook/types.hpp"
 
+#include <cassert>
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
@@ -13,7 +14,7 @@
 
 namespace orderbook {
 
-// 400 MB of window
+// 512 MB of window
 static constexpr std::size_t MAX_WINDOW_SIZE = std::size_t {1} << 24;
 static constexpr std::size_t SLOT_BYTES = sizeof(detail::Level);
 
@@ -78,6 +79,8 @@ OrderBook& OrderBook::operator=(OrderBook&& other) noexcept {
         levels_ = std::move(other.levels_);
         orders_ = std::move(other.orders_);
         policies_ = std::move(other.policies_);
+        events_ = std::move(other.events_);
+        sequence_ = other.sequence_;
     }
     return *this;
 }
@@ -121,6 +124,10 @@ std::vector<LevelView> OrderBook::getDepth(Side side, std::size_t levels) const 
     return depthOf<Side::sell>(levels);
 }
 
+BookSnapshot OrderBook::getSnapshot() const {
+    return {sequence_, ordersOf<Side::buy>(), ordersOf<Side::sell>()};
+}
+
 const Order* OrderBook::getOrder(OrderID id) const {
     const detail::OrderNode* node = orders_.find(id);
     if (node == nullptr) return nullptr;
@@ -137,30 +144,62 @@ SelfTradePolicy OrderBook::getSelfTradePolicy(OwnerID ownerID) const {
     return config_.defaultSelfTradePolicy;
 }
 
+std::span<const BookEvent> OrderBook::events() const {
+    return events_;
+}
+
 void OrderBook::setSelfTradePolicy(OwnerID ownerID, SelfTradePolicy policy) {
     policies_[ownerID] = policy;
 }
 
-void OrderBook::rejectPrice(Price price) const {
-    if (price < config_.minPrice)
-        throw std::invalid_argument("price below minimum");
-    if (price > config_.maxPrice)
-        throw std::invalid_argument("price above maximum");
-    if (price % config_.tickSize != 0)
-        throw std::invalid_argument("price not on tick");
+void OrderBook::clearEvents() {
+    events_.clear();
+}
+
+[[gnu::always_inline]] void OrderBook::announce(const Change& change) {
+    events_.push_back({sequence_ + 1, change});
+    ++sequence_;
+}
+
+[[gnu::noinline]] void OrderBook::announceAdded(const Order& order, OrderID replacedID) {
+    announce(Added {order.getID(), order.getRemainingQuantity(), replacedID, order.getPrice(),
+        order.getOwnerID(), order.getSide()});
+}
+
+[[gnu::noinline]] void OrderBook::announceExecuted(const Order& resting, const Order& incoming, Quantity qty) {
+    announce(Executed {resting.getID(), incoming.getID(), qty, resting.getPrice(),
+        resting.getOwnerID(), incoming.getOwnerID()});
+}
+
+[[gnu::noinline]] void OrderBook::announceReduced(OrderID orderID, Quantity qty) {
+    announce(Reduced {orderID, qty});
+}
+
+[[gnu::noinline]] void OrderBook::announceCancelled(const Order& order, CancelReason reason) {
+    announce(Cancelled {order.getID(), order.getRemainingQuantity(), reason});
+}
+
+void OrderBook::unannounce() {
+    events_.pop_back();
+    --sequence_;
+}
+
+RejectReason OrderBook::rejectionOf(Price price) const {
+    if (price < config_.minPrice) return RejectReason::priceBelowMinimum;
+    if (price > config_.maxPrice) return RejectReason::priceAboveMaximum;
+    if (price % config_.tickSize != 0) return RejectReason::priceOffTick;
 
     // A moved-from book has no levels
     throw std::logic_error("the book has been moved from");
 }
 
+OrderResult OrderBook::rejected(RejectReason reason, OrderID orderID) {
+    return {.orderID = orderID, .state = OrderState::rejected, .rejectReason = reason};
+}
+
 // In this order, so that the comparisons cannot overflow
 [[gnu::always_inline]] bool OrderBook::isLegal(Price price) const {
     return config_.minPrice <= price && price <= config_.maxPrice && price % config_.tickSize == 0;
-}
-
-// A moved-from book has no levels, so it rejects every price
-[[gnu::always_inline]] void OrderBook::requireLegal(Price price) const {
-    if (!isLegal(price) || !levels_.hasSlots()) rejectPrice(price);
 }
 
 [[gnu::always_inline]] bool OrderBook::match(Order& incoming, Price limit, OrderResult& result) {
@@ -173,12 +212,12 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
 
     if (resting->order.getOwnerID() == incoming.getOwnerID()) {
         if (getSelfTradePolicy(incoming.getOwnerID()) == SelfTradePolicy::cancelNewest) {
-            result.status = OrderStatus::selfTradeCancelledNewest;
+            result.cancelReason = CancelReason::selfTrade;
             return false;
         }
 
-        result.cancelledOrders.push_back(resting->order.getID());   // first: it can throw
-        result.status = OrderStatus::selfTradeCancelledOldest;
+        result.selfTradeCancelledIDs.push_back(resting->order.getID());   // first: it can throw
+        if (config_.feed) announceCancelled(resting->order, CancelReason::selfTrade);
         removeNode(resting);
         return true;
     }
@@ -192,7 +231,9 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
     OwnerID askOwner = incomingIsBuy ? resting->order.getOwnerID() : incoming.getOwnerID();
     result.trades.push_back({ bidID, askID, best.price, qty, bidOwner, askOwner });
 
-    // After the push, which can throw
+    if (config_.feed) announceExecuted(resting->order, incoming, qty);
+
+    // After the pushes, which can throw
     incoming.fill(qty);
     levels_.fill(resting, qty);
 
@@ -207,41 +248,70 @@ bool OrderBook::canFullyFill(const Order& order, Price limit, OrderResult& resul
 }
 
 OrderResult OrderBook::addOrder(OwnerID owner, OrderType type, Side side, Price price, Quantity qty) {
-    requireLegal(price);
-    if (qty == 0)
-        throw std::invalid_argument("quantity must be greater than zero");
+    if (!isLegal(price) || !levels_.hasSlots()) return rejected(rejectionOf(price));
+    if (qty == 0) return rejected(RejectReason::zeroQuantity);
 
     return addAt(owner, type, side, price, qty);
+}
+
+void OrderBook::finish(OrderResult& result, const Order& order) {
+    result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
+    result.restingQuantity = order.getRemainingQuantity();
+
+    // The state is newOrder until something trades
+    if (order.isFilled()) result.state = OrderState::filled;
+    else if (result.filledQuantity > 0) result.state = OrderState::partiallyFilled;
+}
+
+void OrderBook::finishCancelled(OrderResult& result, const Order& order) {
+    result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
+    result.state = OrderState::cancelled;
 }
 
 OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty) {
     OrderID id = nextID_++;
     Order incoming(id, owner, type, side, price, qty);
 
-    OrderResult result {id, {}};
+    OrderResult result {.orderID = id};
 
-    if (type == OrderType::FOK && !canFullyFill(incoming, price, result))
+    if (type == OrderType::FOK && !canFullyFill(incoming, price, result)) {
+        finishCancelled(result, incoming);
         return result;
+    }
 
-    if (!match(incoming, price, result))
+    if (!match(incoming, price, result)) {
+        finishCancelled(result, incoming);
         return result;
+    }
 
-    if (type == OrderType::IOC && !incoming.isFilled())
+    if (type == OrderType::IOC && !incoming.isFilled()) {
+        result.cancelReason = CancelReason::unfilled;
+        finishCancelled(result, incoming);
         return result;
+    }
 
     // Only now: an order that never rests allocates nothing
-    if (!incoming.isFilled()) rest(incoming);
+    if (!incoming.isFilled()) {
+        if (config_.feed) announceAdded(incoming, 0);
+        try {
+            rest(incoming);
+        } catch (...) {
+            // The order never rested, so its message goes
+            if (config_.feed) unannounce();
+            throw;
+        }
+    }
 
+    finish(result, incoming);
     return result;
 }
 
 OrderResult OrderBook::addMarketOrder(OwnerID owner, Side side, Quantity qty) {
-    if (qty == 0)
-        throw std::invalid_argument("quantity must be greater than zero");
+    if (qty == 0) return rejected(RejectReason::zeroQuantity);
 
     // An IOC never rests, so the band edge works as the worst price
     Price price = (side == Side::buy) ? config_.maxPrice : config_.minPrice;
-    requireLegal(price);
+    if (!isLegal(price) || !levels_.hasSlots()) return rejected(rejectionOf(price));
     return addAt(owner, OrderType::IOC, side, price, qty);
 }
 
@@ -279,16 +349,26 @@ OrderResult OrderBook::addMarketOrder(OwnerID owner, Side side, Quantity qty) {
     unstore(node);
 }
 
-void OrderBook::cancelOrder(OrderID orderID) {
-    detail::OrderNode* node = orders_.find(orderID);
-    if (node == nullptr) return;
+CancelResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
+    assert(reason != CancelReason::none);
 
+    // A moved-from book has an empty table, so it finds nothing
+    detail::OrderNode* node = orders_.find(orderID);
+    if (node == nullptr)
+        return {.orderID = orderID, .state = OrderState::rejected, .rejectReason = RejectReason::unknownOrder};
+
+    const Order& order = node->order;
+    Quantity filled = order.getStartQuantity() - order.getRemainingQuantity();
+    CancelResult result {.orderID = orderID, .filledQuantity = filled, .cancelReason = reason};
+
+    if (config_.feed) announceCancelled(order, reason);
     removeNode(node);
+    return result;
 }
 
-std::optional<OrderResult> OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity newQty) {
+OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity newQty) {
     detail::OrderNode* node = orders_.find(orderID);
-    if (node == nullptr) return std::nullopt;
+    if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
 
     OwnerID owner = node->order.getOwnerID();
     OrderType type = node->order.getType();
@@ -296,35 +376,57 @@ std::optional<OrderResult> OrderBook::modifyOrder(OrderID orderID, Price newPric
     Price oldPrice = node->order.getPrice();
     Quantity oldQty = node->order.getRemainingQuantity();
 
-    requireLegal(newPrice);
-    if (newQty == 0) 
-        throw std::invalid_argument("quantity must be greater than zero");
+    if (!isLegal(newPrice)) return rejected(rejectionOf(newPrice), orderID);
+    if (newQty == 0) return rejected(RejectReason::zeroQuantity, orderID);
 
-
-    if (newPrice == oldPrice && newQty == oldQty)
-        return OrderResult({orderID, {}});
+    if (newPrice == oldPrice && newQty == oldQty) {
+        OrderResult result {.orderID = orderID};
+        finish(result, node->order);
+        return result;
+    }
 
     // Friendly
     if (newPrice == oldPrice && newQty < oldQty) {
-        levels_.fill(node, oldQty - newQty);
-        return OrderResult({orderID, {}});
+        if (config_.feed) announceReduced(orderID, oldQty - newQty);
+        levels_.reduce(node, oldQty - newQty);
+
+        OrderResult result {.orderID = orderID};
+        finish(result, node->order);
+        return result;
     }
 
     // Unfriendly
+    std::size_t restingBefore = size();
+    if (config_.feed) announceCancelled(node->order, CancelReason::replaced);
+
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
-    OrderResult result {incoming.getID(), {}};
+    OrderResult result {.orderID = incoming.getID(), .replacedOrderID = orderID};
+    bool stopped {false};
+    bool added {false};
 
     // Matching only touches the other side, so the original can stay until nothing can throw
     try {
-        if (match(incoming, newPrice, result) && !incoming.isFilled())
+        stopped = !match(incoming, newPrice, result);
+        if (!stopped && !incoming.isFilled()) {
+            if (config_.feed) {
+                announceAdded(incoming, orderID);
+                added = true;
+            }
             rest(incoming);
+        }
     } catch (...) {
-        // It can only stay if it has not been replaced in part
-        if (!result.trades.empty() || !result.cancelledOrders.empty()) removeNode(node);
+        // The order never rested, so its message goes
+        if (added) unannounce();
+
+        // It can only stay if the book has not changed, and then its Cancelled is the only message left
+        if (incoming.getRemainingQuantity() < newQty || size() < restingBefore) removeNode(node);
+        else if (config_.feed) unannounce();
         throw;
     }
 
     removeNode(node);
+    if (stopped) finishCancelled(result, incoming);
+    else finish(result, incoming);
     return result;
 }
 

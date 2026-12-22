@@ -2,9 +2,9 @@
 #include <cstddef>
 #include <deque>
 #include <vector>
-#include "order_queue.hpp"
+#include "orderbook/detail/order_queue.hpp"
+#include "orderbook/types.hpp"
 #include "queue_test_utils.hpp"
-#include "types.hpp"
 
 using namespace orderbook;
 using namespace orderbook::detail;
@@ -54,7 +54,6 @@ TEST_F(OrderQueueTest, NewNode_IsUnlinked) {
 
     expectUnlinked(node);
     EXPECT_EQ(node.level, nullptr);
-    EXPECT_EQ(node.levelData, nullptr);
     EXPECT_EQ(node.order.getID(), 7u);
 }
 
@@ -189,4 +188,25 @@ TEST_F(OrderQueueTest, Unlinked_CanJoinAnotherQueue) {
 
     expectHolds(queue_, {1, 3});
     expectHolds(other, {9, 2});
+}
+
+// --------------------------
+// Order
+// --------------------------
+TEST(OrderTest, Reduce_PartiallyFilled_StartAndRemainingDropTogether) {
+    OrderNode node = makeNode(1);
+    node.order.fill(4);
+
+    node.order.reduce(3);
+
+    EXPECT_EQ(node.order.getRemainingQuantity(), 3u);
+    EXPECT_EQ(node.order.getStartQuantity(), 7u);
+}
+
+// --------------------------
+// Sizes
+// --------------------------
+TEST(OrderLayoutTest, NodeAndOrder_HaveTheirSizes) {
+    EXPECT_EQ(sizeof(OrderNode), 64u);
+    EXPECT_EQ(sizeof(Order), 40u);
 }

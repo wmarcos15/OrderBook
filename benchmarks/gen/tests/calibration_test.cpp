@@ -33,7 +33,8 @@ std::string tableWith(const std::string& key, const std::string& replacement) {
         if (line.rfind(key + " ", 0) != 0) lines.push_back(line);
         else if (!replacement.empty()) lines.push_back(replacement);
     }
-    return writeTemp("calibration_test_table.txt", lines);
+    std::string test = testing::UnitTest::GetInstance()->current_test_info()->name();
+    return writeTemp("calibration_test_" + test + ".txt", lines);
 }
 
 std::string hex(const Digest& digest) {

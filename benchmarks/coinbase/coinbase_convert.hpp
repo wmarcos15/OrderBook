@@ -67,7 +67,7 @@ struct CoinbaseCounts {
     std::uint64_t clipDroppedMessages {0};
     std::uint64_t droppedOrders {0};         // would cross or lock
     std::uint64_t droppedMessages {0};
-    std::uint64_t clippedSizes {0};          // orders above UINT32_MAX units when they arrived
+    std::uint64_t clippedSizes {0};          // orders above the replay format's 32 bits when they arrived
     std::uint64_t zeroSize {0};
     std::uint64_t duplicateOrders {0};
     std::uint64_t openWithoutReceived {0};

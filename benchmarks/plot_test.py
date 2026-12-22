@@ -36,6 +36,11 @@ def make_summary() -> dict:
     }
 
 
+def make_day_summary(times: dict[str, float]) -> dict:
+    """A summary with the releases day only: ns per operation by library"""
+    return dict(make_summary(), speeds=[speed(plot.RELEASES_INPUT, "replay", 0, lib, ns) for lib, ns in times.items()])
+
+
 # --------------------------
 # Reading the summary
 # --------------------------
@@ -53,6 +58,14 @@ class ReadingTest(unittest.TestCase):
 
     def test_medians_of_a_missing_input_is_empty(self):
         self.assertEqual(plot.medians(make_summary(), "missing.rpl", "replay", 0), {})
+
+    def test_engine_medians_joins_the_summaries(self):
+        summaries = [make_day_summary({"v1.0.0": 110.0}), make_day_summary({"v3": 18.0})]
+        self.assertEqual(plot.engine_medians(summaries), {"v1.0.0": 110.0, "v3": 18.0})
+
+    def test_engine_medians_keeps_the_first_summary_of_a_library(self):
+        summaries = [make_day_summary({"v2.3.1": 17.0}), make_day_summary({"v2.3.1": 19.0})]
+        self.assertEqual(plot.engine_medians(summaries), {"v2.3.1": 17.0})
 
     def test_load_summary_rejects_another_schema(self):
         with tempfile.TemporaryDirectory() as root:
@@ -77,12 +90,13 @@ class DrawingTest(unittest.TestCase):
 
     def test_releases_writes_a_file(self):
         path = os.path.join(self.root.name, "releases.png")
-        self.assertTrue(plot.plot_releases(self.plt, make_summary(), path))
+        summaries = [make_day_summary({"v1.0.0": 110.0, "v2.3.1": 17.0}), make_day_summary({"v3": 18.0})]
+        self.assertTrue(plot.plot_releases(self.plt, summaries, path))
         self.assertGreater(os.path.getsize(path), 0)
 
-    def test_releases_without_days_writes_nothing(self):
+    def test_releases_without_the_day_writes_nothing(self):
         path = os.path.join(self.root.name, "releases.png")
-        self.assertFalse(plot.plot_releases(self.plt, dict(make_summary(), speeds=[]), path))
+        self.assertFalse(plot.plot_releases(self.plt, [make_day_summary({})], path))
         self.assertFalse(os.path.exists(path))
 
     def test_operations_writes_a_file(self):

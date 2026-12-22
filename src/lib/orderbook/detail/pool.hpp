@@ -8,7 +8,7 @@
 #  define ASAN_UNPOISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
 #endif
 
-#include "bench_counters.hpp"
+#include "orderbook/detail/bench_counters.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -81,7 +81,7 @@ public:
     ~Pool() { unpoisonAll(); }
 
     template<typename... Args>
-    T* allocate(Args&&... args) {
+    [[gnu::always_inline]] T* allocate(Args&&... args) {
         if (free_ == nullptr) grow();
         Slot* slot = free_;
         ASAN_UNPOISON_MEMORY_REGION(slot, sizeof(Slot));

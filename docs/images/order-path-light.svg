@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2120" height="832" viewBox="0 0 2120 832" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title">
+<title id="title">An order's path: the steps of an add and of a cancel, and the result each ending returns</title>
+<rect width="2120" height="832" fill="#ffffff"/>
+<text x="64" y="84.7" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start"><tspan>Add</tspan></text>
+<rect x="64.75" y="144.75" width="166.5" height="54.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="148.0" y="177.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">addOrder</tspan></text>
+<line x1="232" y1="172" x2="279" y2="172" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="287,172 279,168 279,176" fill="#1f2328"><title>addOrder starts here</title></polygon>
+<rect x="288.75" y="120.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="412.0" y="166.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">Check</tspan></text>
+<text x="412.0" y="188.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>price and quantity</tspan></text>
+<line x1="412" y1="224" x2="412" y2="287" stroke="#8c959f" stroke-width="2" stroke-linecap="round"/>
+<polygon points="412,295 408,287 416,287" fill="#8c959f"><title>illegal: returns early</title></polygon>
+<text x="456" y="264.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#57606a" text-anchor="middle">illegal</text>
+<rect x="288.75" y="296.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.5"/>
+<text x="304" y="331.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">OrderResult</tspan></text>
+<text x="304" y="353.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state        </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">rejected</tspan></text>
+<text x="304" y="375.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">rejectReason </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">priceOffTick…</tspan></text>
+<line x1="536" y1="172" x2="583" y2="172" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="591,172 583,168 583,176" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="592.75" y="120.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="716.0" y="155.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">FOK only</tspan></text>
+<text x="716.0" y="177.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>can it all fill?</tspan></text>
+<text x="716.0" y="199.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#c2410c">levels</tspan></text>
+<line x1="716" y1="224" x2="716" y2="287" stroke="#8c959f" stroke-width="2" stroke-linecap="round"/>
+<polygon points="716,295 712,287 720,287" fill="#8c959f"><title>can&#x27;t fill: returns early</title></polygon>
+<text x="772" y="264.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#57606a" text-anchor="middle">can't fill</text>
+<rect x="592.75" y="296.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.5"/>
+<text x="608" y="331.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">OrderResult</tspan></text>
+<text x="608" y="353.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state        </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">cancelled</tspan></text>
+<text x="608" y="375.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">cancelReason </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">fillOrKill</tspan></text>
+<line x1="840" y1="172" x2="887" y2="172" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="895,172 887,168 887,176" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="896.75" y="120.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1020.0" y="155.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">Match</tspan></text>
+<text x="1020.0" y="177.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>best level, head first</tspan></text>
+<text x="1020.0" y="199.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#c2410c">levels</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a"> · </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#0f766e">pool</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a"> · </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">table</tspan></text>
+<line x1="1020" y1="224" x2="1020" y2="287" stroke="#8c959f" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1020,295 1016,287 1024,287" fill="#8c959f"><title>own order: returns early</title></polygon>
+<text x="1072" y="264.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#57606a" text-anchor="middle">own order</text>
+<rect x="896.75" y="296.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.5"/>
+<text x="912" y="331.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">OrderResult</tspan></text>
+<text x="912" y="353.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state        </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">cancelled</tspan></text>
+<text x="912" y="375.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">cancelReason </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">selfTrade</tspan></text>
+<line x1="1144" y1="172" x2="1191" y2="172" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1199,172 1191,168 1191,176" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="1200.75" y="120.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1324.0" y="166.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">IOC only</tspan></text>
+<text x="1324.0" y="188.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>anything left?</tspan></text>
+<line x1="1324" y1="224" x2="1324" y2="287" stroke="#8c959f" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1324,295 1320,287 1328,287" fill="#8c959f"><title>left over: returns early</title></polygon>
+<text x="1376" y="264.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#57606a" text-anchor="middle">left over</text>
+<rect x="1200.75" y="296.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.5"/>
+<text x="1216" y="331.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">OrderResult</tspan></text>
+<text x="1216" y="353.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state        </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">cancelled</tspan></text>
+<text x="1216" y="375.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">cancelReason </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">unfilled</tspan></text>
+<line x1="1448" y1="172" x2="1495" y2="172" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1503,172 1495,168 1495,176" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="1504.75" y="120.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1628.0" y="155.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">Rest</tspan></text>
+<text x="1628.0" y="177.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>what is left</tspan></text>
+<text x="1628.0" y="199.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#c2410c">levels</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a"> · </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#0f766e">pool</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a"> · </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">table</tspan></text>
+<line x1="1752" y1="172" x2="1799" y2="172" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1807,172 1799,168 1799,176" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="1808.75" y="120.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1824" y="144.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">OrderResult</tspan></text>
+<text x="1824" y="166.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">newOrder</tspan></text>
+<text x="1824" y="188.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">or    </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">partiallyFilled</tspan></text>
+<text x="1824" y="210.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">or    </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">filled</tspan></text>
+<text x="64" y="468.6" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start"><tspan>Cancel</tspan></text>
+<rect x="64.75" y="528.75" width="166.5" height="54.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="148.0" y="561.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">cancelOrder</tspan></text>
+<line x1="232" y1="556" x2="279" y2="556" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="287,556 279,552 279,560" fill="#1f2328"><title>cancelOrder starts here</title></polygon>
+<rect x="288.75" y="504.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="412.0" y="539.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">Find</tspan></text>
+<text x="412.0" y="561.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>the node by its ID</tspan></text>
+<text x="412.0" y="583.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">table</tspan></text>
+<line x1="412" y1="608" x2="412" y2="671" stroke="#8c959f" stroke-width="2" stroke-linecap="round"/>
+<polygon points="412,679 408,671 416,671" fill="#8c959f"><title>unknown ID: returns early</title></polygon>
+<text x="468" y="648.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#57606a" text-anchor="middle">unknown ID</text>
+<rect x="288.75" y="680.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#8c959f" stroke-width="1.5"/>
+<text x="304" y="715.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CancelResult</tspan></text>
+<text x="304" y="737.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state        </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">rejected</tspan></text>
+<text x="304" y="759.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">rejectReason </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">unknownOrder</tspan></text>
+<line x1="536" y1="556" x2="583" y2="556" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="591,556 583,552 583,560" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="592.75" y="504.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="716.0" y="539.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">Unlink</tspan></text>
+<text x="716.0" y="561.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>from its level's queue</tspan></text>
+<text x="716.0" y="583.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#c2410c">levels</tspan></text>
+<line x1="840" y1="556" x2="887" y2="556" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="895,556 887,552 887,560" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="896.75" y="504.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1020.0" y="539.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-weight="700">Free</tspan></text>
+<text x="1020.0" y="561.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan>the node and the ID</tspan></text>
+<text x="1020.0" y="583.0" font-size="15" fill="#1f2328" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#0f766e">pool</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a"> · </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1d4ed8">table</tspan></text>
+<line x1="1144" y1="556" x2="1191" y2="556" stroke="#1f2328" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1199,556 1191,552 1191,560" fill="#1f2328"><title>Next step</title></polygon>
+<rect x="1200.75" y="504.75" width="246.5" height="102.5" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.5"/>
+<text x="1216" y="539.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">CancelResult</tspan></text>
+<text x="1216" y="561.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">state        </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">cancelled</tspan></text>
+<text x="1216" y="583.0" font-size="15" fill="#1f2328" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#57606a">cancelReason </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#1f2328">requested</tspan></text>
+</svg>
