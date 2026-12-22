@@ -396,7 +396,8 @@ TEST(OrderTableTest, RandomInsertsAndErases_AgreeWithAReferenceMap) {
 // Thin pages and the overflow
 // --------------------------
 // Pages of 16 IDs that move at 4 orders or fewer. ID 32 opens the page after 16..31.
-static void insertAll(SparseTable& table, Nodes& nodes) {
+template<class Table>
+static void insertAll(Table& table, Nodes& nodes) {
     for (OrderNode& node : nodes)
         table.insert(node.order.getID(), &node);
 }
@@ -421,6 +422,19 @@ TEST(OrderTableTest, ClosedPageFallsToThreshold_OrdersMoveAndPageIsReleased) {
         EXPECT_EQ(table.find(id), &nodes[id - 16]) << "id " << id;
     EXPECT_EQ(table.find(32), &nodes[16]);
     EXPECT_EQ(table.pageCount(), 2u); // the newest page and a spare one
+}
+
+TEST(OrderTableTest, ClosedPageOfFourSlots_LastOrderMoves) {
+    OrderTable<4, 1> table;
+    Nodes nodes = makeNodes(range(4, 8));
+    insertAll(table, nodes);
+
+    for (OrderID id = 4; id <= 6; ++id)
+        table.erase(id);
+
+    EXPECT_EQ(table.overflowSize(), 1u);
+    EXPECT_EQ(table.find(7), &nodes[3]);
+    EXPECT_EQ(table.find(8), &nodes[4]);
 }
 
 TEST(OrderTableTest, ClosedPageAtThresholdPlusOne_StaysOnItsPage) {

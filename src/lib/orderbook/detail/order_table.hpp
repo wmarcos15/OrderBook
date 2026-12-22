@@ -42,6 +42,7 @@ private:
     };
 
     static constexpr std::size_t MAX_FREE_PAGES = 4;
+    static constexpr std::size_t GROUP_SIZE = std::min<std::size_t>(8, PageSize);
 
     // The overflow always has room for its entries plus Threshold for every page in use (the newest too,
     // though only the others can move), so that erase can move the last orders of a page without allocating.
@@ -73,6 +74,12 @@ private:
         }
     }
 
+    static bool isGroupEmpty(OrderNode* const* group) noexcept {
+        std::uintptr_t bits {0};
+        for (std::size_t i {0}; i < GROUP_SIZE; ++i) bits |= reinterpret_cast<std::uintptr_t>(group[i]);
+        return bits == 0;
+    }
+
     void skipEmptyFront() noexcept {
         while (front_ < directory_.size() && directory_[front_].page == nullptr) ++front_;
     }
@@ -81,11 +88,16 @@ private:
         Entry& entry = directory_[index];
 
         if (entry.live != 0) ORDERBOOK_COUNT(tableMoves, 1);
-        for (std::size_t slot = 0; entry.live > 0; ++slot) {
-            if (entry.page[slot] == nullptr) continue;
-            overflow_.insert((base_ + index) * PageSize + slot, entry.page[slot]);
-            entry.page[slot] = nullptr;
-            --entry.live;
+        // Few slots are in use, so most groups are skipped whole
+        for (std::size_t first {0}; entry.live > 0; first += GROUP_SIZE) {
+            if (isGroupEmpty(&entry.page[first])) continue;
+
+            for (std::size_t slot = first; slot < first + GROUP_SIZE; ++slot) {
+                if (entry.page[slot] == nullptr) continue;
+                overflow_.insert((base_ + index) * PageSize + slot, entry.page[slot]);
+                entry.page[slot] = nullptr;
+                --entry.live;
+            }
         }
 
         releasePage(entry);
@@ -184,7 +196,7 @@ public:
         return overflow_.find(id);
     }
 
-    void insert(OrderID id, OrderNode* node) {
+    [[gnu::always_inline]] void insert(OrderID id, OrderNode* node) {
         assert(node != nullptr);
         assert(node->order.getID() == id);
 

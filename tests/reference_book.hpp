@@ -119,12 +119,12 @@ public:
         return add(owner, OrderType::IOC, side, worst, quantity);
     }
 
-    OrderResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
+    CancelResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
         auto it = locate(id);
-        if (it == orders_.end()) return unknownOrder(id);
+        if (it == orders_.end())
+            return {.orderID = id, .state = OrderState::rejected, .rejectReason = RejectReason::unknownOrder};
 
-        OrderResult result {.orderID = id, .filledQuantity = it->traded, .state = OrderState::cancelled,
-            .cancelReason = reason};
+        CancelResult result {.orderID = id, .filledQuantity = it->traded, .cancelReason = reason};
         orders_.erase(it);
         return result;
     }

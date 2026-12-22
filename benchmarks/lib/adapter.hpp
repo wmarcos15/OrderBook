@@ -158,11 +158,16 @@ private:
 #endif
     }
 
+    // Out of line: a throw in the calls below keeps them from being inlined in the timed loops
+    [[noreturn, gnu::noinline]] static void throwRejected(const char* message) {
+        throw std::invalid_argument(message);
+    }
+
     template<typename Result>
-    static AddResult summarise(const Result& result) {
+    [[gnu::always_inline]] static AddResult summarise(const Result& result) {
 #if BENCH_API >= 4
         // Older tags throw on a bad order, and the harness counts that as an engine error
-        if (result.state == orderbook::OrderState::rejected) throw std::invalid_argument("order rejected");
+        if (result.state == orderbook::OrderState::rejected) throwRejected("order rejected");
 #endif
         AddResult out;
         out.id = result.orderID;
@@ -229,7 +234,8 @@ public:
     }
 #endif
 
-    AddResult add(std::uint32_t owner, bool ioc, bool sell, std::int32_t price, std::uint32_t qty) {
+    [[gnu::always_inline]] AddResult add(std::uint32_t owner, bool ioc, bool sell, std::int32_t price,
+            std::uint32_t qty) {
         EngineType type = ioc ? EngineType::IOC : EngineType::GTC;
 #if BENCH_API == 1
         (void)owner;
@@ -260,7 +266,7 @@ public:
     }
 
     // False when the order is not in the book. A move gets a new ID, which goes in out.
-    bool modify(std::uint64_t id, std::int32_t price, std::uint32_t qty, AddResult& out) {
+    [[gnu::always_inline]] bool modify(std::uint64_t id, std::int32_t price, std::uint32_t qty, AddResult& out) {
 #if BENCH_API == 1
         requireInBand(price);
 #endif
@@ -269,7 +275,7 @@ public:
 #if BENCH_API >= 4
         if (result.state == orderbook::OrderState::rejected) {
             if (result.rejectReason == orderbook::RejectReason::unknownOrder) return false;
-            throw std::invalid_argument("modify rejected");
+            throwRejected("modify rejected");
         }
         out = summarise(result);
 #else

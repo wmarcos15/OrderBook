@@ -28,7 +28,7 @@ protected:
         return book_.modifyOrder(id, at(price), quantity);
     }
 
-    OrderResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
+    CancelResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
         return book_.cancelOrder(id, reason);
     }
 
@@ -42,6 +42,13 @@ protected:
         EXPECT_EQ(result.cancelReason, reason);
         EXPECT_EQ(result.filledQuantity, filled);
         EXPECT_EQ(result.restingQuantity, resting);
+    }
+
+    static void expectCancelled(const CancelResult& result, CancelReason reason, Quantity filled) {
+        EXPECT_EQ(result.state, OrderState::cancelled);
+        EXPECT_EQ(result.cancelReason, reason);
+        EXPECT_EQ(result.rejectReason, RejectReason::none);
+        EXPECT_EQ(result.filledQuantity, filled);
     }
 };
 
@@ -339,30 +346,37 @@ TEST_P(OrderResultTest, ModifyReplaceStoppedByItsOwnOrder_CancelledSelfTrade) {
     expectResult(result, OrderState::cancelled, CancelReason::selfTrade, 0, 0);
 }
 
+TEST_P(OrderResultTest, ModifyReplaceStoppedAfterTradingPart_CancelledSelfTradeWithWhatFilled) {
+    OrderID id = restOwn(side_, 50, 30);
+    rest(other_, 100, 10);
+    restOwn(other_, 100, 20);
+
+    OrderResult result = modify(id, 100, 30);
+
+    EXPECT_EQ(result.replacedOrderID, id);
+    expectResult(result, OrderState::cancelled, CancelReason::selfTrade, 10, 0);
+}
+
 // --------------------------
 // Cancel
 // --------------------------
 TEST_P(OrderResultTest, CancelOfAnUntouchedOrder_CancelledRequested) {
     OrderID id = rest(side_, 100, 50);
 
-    OrderResult result = cancel(id);
+    CancelResult result = cancel(id);
 
     EXPECT_EQ(result.orderID, id);
-    expectResult(result, OrderState::cancelled, CancelReason::requested, 0, 0);
-    EXPECT_EQ(result.rejectReason, RejectReason::none);
-    EXPECT_EQ(result.replacedOrderID, 0u);
-    EXPECT_TRUE(result.trades.empty());
-    EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
+    expectCancelled(result, CancelReason::requested, 0);
 }
 
 TEST_P(OrderResultTest, CancelWithAReason_ReportsThatReason) {
     for (CancelReason reason : {CancelReason::requested, CancelReason::expired, CancelReason::replaced}) {
         OrderID id = rest(side_, 100, 50);
 
-        OrderResult result = cancel(id, reason);
+        CancelResult result = cancel(id, reason);
 
         EXPECT_EQ(result.orderID, id);
-        expectResult(result, OrderState::cancelled, reason, 0, 0);
+        expectCancelled(result, reason, 0);
     }
 }
 
@@ -370,14 +384,14 @@ TEST_P(OrderResultTest, CancelOfAPartlyTradedOrder_FilledIsWhatTraded) {
     OrderID id = rest(side_, 100, 50);
     add(OrderType::IOC, other_, 100, 20);
 
-    expectResult(cancel(id), OrderState::cancelled, CancelReason::requested, 20, 0);
+    expectCancelled(cancel(id), CancelReason::requested, 20);
 }
 
 TEST_P(OrderResultTest, CancelOfARemainderThatTradedOnArrival_FilledIsWhatTraded) {
     rest(other_, 100, 30);
     OrderID id = rest(side_, 100, 100);
 
-    expectResult(cancel(id), OrderState::cancelled, CancelReason::requested, 30, 0);
+    expectCancelled(cancel(id), CancelReason::requested, 30);
 }
 
 TEST_P(OrderResultTest, CancelOfAShrunkOrderThatTradedBefore_FilledIsOnlyWhatTraded) {
@@ -385,28 +399,28 @@ TEST_P(OrderResultTest, CancelOfAShrunkOrderThatTradedBefore_FilledIsOnlyWhatTra
     add(OrderType::IOC, other_, 100, 50);
     modify(id, 100, 100);
 
-    expectResult(cancel(id), OrderState::cancelled, CancelReason::requested, 50, 0);
+    expectCancelled(cancel(id), CancelReason::requested, 50);
 }
 
 TEST_P(OrderResultTest, CancelOfAShrunkOrderThatNeverTraded_FilledIsZero) {
     OrderID id = rest(side_, 100, 250);
     modify(id, 100, 100);
 
-    expectResult(cancel(id), OrderState::cancelled, CancelReason::requested, 0, 0);
+    expectCancelled(cancel(id), CancelReason::requested, 0);
 }
 
 TEST_P(OrderResultTest, CancelOfAPartlyTradedOrderWithAReason_KeepsBothReports) {
     OrderID id = rest(side_, 100, 50);
     add(OrderType::IOC, other_, 100, 20);
 
-    expectResult(cancel(id, CancelReason::expired), OrderState::cancelled, CancelReason::expired, 20, 0);
+    expectCancelled(cancel(id, CancelReason::expired), CancelReason::expired, 20);
 }
 
 TEST_P(OrderResultTest, CancelOf8BillionAfter3BillionTraded_FilledIsExact) {
     OrderID id = rest(side_, 100, 8'000'000'000);
     add(OrderType::IOC, other_, 100, 3'000'000'000);
 
-    expectResult(cancel(id), OrderState::cancelled, CancelReason::requested, 3'000'000'000, 0);
+    expectCancelled(cancel(id), CancelReason::requested, 3'000'000'000);
 }
 
 // --------------------------

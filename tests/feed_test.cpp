@@ -49,7 +49,7 @@ protected:
         return book_.modifyOrder(id, at(price), quantity);
     }
 
-    OrderResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
+    CancelResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
         return book_.cancelOrder(id, reason);
     }
 
@@ -390,6 +390,18 @@ TEST_P(FeedTest, ReplaceStoppedByItsOwnOrder_AnnouncesOnlyCancelledReplaced) {
 
     EXPECT_EQ(changes(), (Changes {Cancelled {id, 30, CancelReason::replaced}}));
     EXPECT_EQ(book_.getOrder(id), nullptr);
+}
+
+TEST_P(FeedTest, ReplaceStoppedAfterTradingPart_AnnouncesNoAdded) {
+    OrderID id = restOwn(side_, 90, 30);
+    OrderID resting = rest(other_, 100, 10);
+    restOwn(other_, 100, 20);
+    book_.clearEvents();
+
+    OrderResult result = modify(id, 100, 30);
+
+    EXPECT_EQ(changes(), (Changes {Cancelled {id, 30, CancelReason::replaced},
+                                   Executed {resting, result.orderID, 10, at(100), ownerOf(other_), OWNER}}));
 }
 
 TEST_P(FeedTest, ReplaceThatCancelsOwnOrders_AnnouncesEveryChangeInOrder) {

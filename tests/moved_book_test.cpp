@@ -215,7 +215,7 @@ TYPED_TEST(MovedBookTest, Target_AfterTouchingTheSource_CanMatch) {
 TYPED_TEST(MovedBookTest, Target_AfterTouchingTheSource_CanCancelAndModify) {
     this->touchSource();
 
-    OrderResult cancelled = this->target_->cancelOrder(this->firstBid_);
+    CancelResult cancelled = this->target_->cancelOrder(this->firstBid_);
     OrderResult reduced = this->target_->modifyOrder(this->secondBid_, 99, 10);
     OrderResult moved = this->target_->modifyOrder(this->ask_, 102, 20);
 

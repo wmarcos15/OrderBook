@@ -28,6 +28,15 @@ struct OrderResult {
     RejectReason rejectReason {RejectReason::none};
 };
 
+// A cancel never trades, so it has no lists to return
+struct CancelResult {
+    OrderID orderID;
+    Quantity filledQuantity {0};
+    OrderState state {OrderState::cancelled};
+    CancelReason cancelReason {CancelReason::none};
+    RejectReason rejectReason {RejectReason::none};
+};
+
 void printTrade(const Trade& trade);
 void printTrades(const Trades& trades);
 

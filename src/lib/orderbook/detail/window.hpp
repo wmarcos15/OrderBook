@@ -130,7 +130,7 @@ public:
         return static_cast<Price>(base_ * tickSize_);
     }
 
-    std::size_t positionOf(Price price) const {
+    [[gnu::always_inline]] std::size_t positionOf(Price price) const {
         // A moved-from window has no slots
         if (levels_.empty()) return NONE;
         // Checked first: the division would round it down to a tick

@@ -156,9 +156,27 @@ void OrderBook::clearEvents() {
     events_.clear();
 }
 
-void OrderBook::announce(const Change& change) {
+[[gnu::always_inline]] void OrderBook::announce(const Change& change) {
     events_.push_back({sequence_ + 1, change});
     ++sequence_;
+}
+
+[[gnu::noinline]] void OrderBook::announceAdded(const Order& order, OrderID replacedID) {
+    announce(Added {order.getID(), order.getRemainingQuantity(), replacedID, order.getPrice(),
+        order.getOwnerID(), order.getSide()});
+}
+
+[[gnu::noinline]] void OrderBook::announceExecuted(const Order& resting, const Order& incoming, Quantity qty) {
+    announce(Executed {resting.getID(), incoming.getID(), qty, resting.getPrice(),
+        resting.getOwnerID(), incoming.getOwnerID()});
+}
+
+[[gnu::noinline]] void OrderBook::announceReduced(OrderID orderID, Quantity qty) {
+    announce(Reduced {orderID, qty});
+}
+
+[[gnu::noinline]] void OrderBook::announceCancelled(const Order& order, CancelReason reason) {
+    announce(Cancelled {order.getID(), order.getRemainingQuantity(), reason});
 }
 
 void OrderBook::unannounce() {
@@ -199,9 +217,7 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
         }
 
         result.selfTradeCancelledIDs.push_back(resting->order.getID());   // first: it can throw
-        if (config_.feed)
-            announce(Cancelled {resting->order.getID(), resting->order.getRemainingQuantity(),
-                CancelReason::selfTrade});
+        if (config_.feed) announceCancelled(resting->order, CancelReason::selfTrade);
         removeNode(resting);
         return true;
     }
@@ -215,9 +231,7 @@ bool OrderBook::matchTop(Order& incoming, const detail::PriceLevels::Cursor& bes
     OwnerID askOwner = incomingIsBuy ? resting->order.getOwnerID() : incoming.getOwnerID();
     result.trades.push_back({ bidID, askID, best.price, qty, bidOwner, askOwner });
 
-    if (config_.feed)
-        announce(Executed {resting->order.getID(), incoming.getID(), qty, best.price,
-            resting->order.getOwnerID(), incoming.getOwnerID()});
+    if (config_.feed) announceExecuted(resting->order, incoming, qty);
 
     // After the pushes, which can throw
     incoming.fill(qty);
@@ -240,14 +254,18 @@ OrderResult OrderBook::addOrder(OwnerID owner, OrderType type, Side side, Price 
     return addAt(owner, type, side, price, qty);
 }
 
-void OrderBook::finish(OrderResult& result, const Order& order, bool rests) {
+void OrderBook::finish(OrderResult& result, const Order& order) {
     result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
-    result.restingQuantity = rests ? order.getRemainingQuantity() : 0;
+    result.restingQuantity = order.getRemainingQuantity();
 
-    if (result.cancelReason != CancelReason::none) result.state = OrderState::cancelled;
-    else if (order.isFilled()) result.state = OrderState::filled;
+    // The state is newOrder until something trades
+    if (order.isFilled()) result.state = OrderState::filled;
     else if (result.filledQuantity > 0) result.state = OrderState::partiallyFilled;
-    else result.state = OrderState::newOrder;
+}
+
+void OrderBook::finishCancelled(OrderResult& result, const Order& order) {
+    result.filledQuantity = order.getStartQuantity() - order.getRemainingQuantity();
+    result.state = OrderState::cancelled;
 }
 
 OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price price, Quantity qty) {
@@ -257,25 +275,24 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
     OrderResult result {.orderID = id};
 
     if (type == OrderType::FOK && !canFullyFill(incoming, price, result)) {
-        finish(result, incoming, false);
+        finishCancelled(result, incoming);
         return result;
     }
 
     if (!match(incoming, price, result)) {
-        finish(result, incoming, false);
+        finishCancelled(result, incoming);
         return result;
     }
 
     if (type == OrderType::IOC && !incoming.isFilled()) {
         result.cancelReason = CancelReason::unfilled;
-        finish(result, incoming, false);
+        finishCancelled(result, incoming);
         return result;
     }
 
     // Only now: an order that never rests allocates nothing
-    bool rests = !incoming.isFilled();
-    if (rests) {
-        if (config_.feed) announce(Added {id, incoming.getRemainingQuantity(), 0, price, owner, side});
+    if (!incoming.isFilled()) {
+        if (config_.feed) announceAdded(incoming, 0);
         try {
             rest(incoming);
         } catch (...) {
@@ -285,7 +302,7 @@ OrderResult OrderBook::addAt(OwnerID owner, OrderType type, Side side, Price pri
         }
     }
 
-    finish(result, incoming, rests);
+    finish(result, incoming);
     return result;
 }
 
@@ -332,19 +349,19 @@ OrderResult OrderBook::addMarketOrder(OwnerID owner, Side side, Quantity qty) {
     unstore(node);
 }
 
-OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
+CancelResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
     assert(reason != CancelReason::none);
 
     // A moved-from book has an empty table, so it finds nothing
     detail::OrderNode* node = orders_.find(orderID);
-    if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
+    if (node == nullptr)
+        return {.orderID = orderID, .state = OrderState::rejected, .rejectReason = RejectReason::unknownOrder};
 
     const Order& order = node->order;
     Quantity filled = order.getStartQuantity() - order.getRemainingQuantity();
-    OrderResult result {.orderID = orderID, .filledQuantity = filled, .state = OrderState::cancelled,
-        .cancelReason = reason};
+    CancelResult result {.orderID = orderID, .filledQuantity = filled, .cancelReason = reason};
 
-    if (config_.feed) announce(Cancelled {orderID, order.getRemainingQuantity(), reason});
+    if (config_.feed) announceCancelled(order, reason);
     removeNode(node);
     return result;
 }
@@ -364,39 +381,38 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
 
     if (newPrice == oldPrice && newQty == oldQty) {
         OrderResult result {.orderID = orderID};
-        finish(result, node->order, true);
+        finish(result, node->order);
         return result;
     }
 
     // Friendly
     if (newPrice == oldPrice && newQty < oldQty) {
-        if (config_.feed) announce(Reduced {orderID, oldQty - newQty});
+        if (config_.feed) announceReduced(orderID, oldQty - newQty);
         levels_.reduce(node, oldQty - newQty);
 
         OrderResult result {.orderID = orderID};
-        finish(result, node->order, true);
+        finish(result, node->order);
         return result;
     }
 
     // Unfriendly
     std::size_t restingBefore = size();
-    if (config_.feed) announce(Cancelled {orderID, oldQty, CancelReason::replaced});
+    if (config_.feed) announceCancelled(node->order, CancelReason::replaced);
 
     Order incoming(nextID_++, owner, type, side, newPrice, newQty);
     OrderResult result {.orderID = incoming.getID(), .replacedOrderID = orderID};
-    bool rests {false};
+    bool stopped {false};
     bool added {false};
 
     // Matching only touches the other side, so the original can stay until nothing can throw
     try {
-        if (match(incoming, newPrice, result) && !incoming.isFilled()) {
+        stopped = !match(incoming, newPrice, result);
+        if (!stopped && !incoming.isFilled()) {
             if (config_.feed) {
-                announce(Added {incoming.getID(), incoming.getRemainingQuantity(), orderID, newPrice,
-                    owner, side});
+                announceAdded(incoming, orderID);
                 added = true;
             }
             rest(incoming);
-            rests = true;
         }
     } catch (...) {
         // The order never rested, so its message goes
@@ -409,7 +425,8 @@ OrderResult OrderBook::modifyOrder(OrderID orderID, Price newPrice, Quantity new
     }
 
     removeNode(node);
-    finish(result, incoming, rests);
+    if (stopped) finishCancelled(result, incoming);
+    else finish(result, incoming);
     return result;
 }
 

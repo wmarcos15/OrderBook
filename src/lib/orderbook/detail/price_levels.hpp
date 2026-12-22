@@ -72,7 +72,7 @@ private:
         return {it->first, &it->second, Window::NONE};
     }
 
-    Cursor bestOf(Side side) const {
+    [[gnu::always_inline]] Cursor bestOf(Side side) const {
         return (side == Side::buy) ? best<Side::buy>() : best<Side::sell>();
     }
 
@@ -221,7 +221,7 @@ public:
     }
 
     template<Side side>
-    Cursor best() const {
+    [[gnu::always_inline]] Cursor best() const {
         std::size_t position = window_.best<side>();
         if (position != Window::NONE) return {window_.priceOf(position), &window_.level(position), position};
 
@@ -232,7 +232,7 @@ public:
 
     // Whether an order of the other side with this limit can trade with the best of the side, without building a cursor
     template<Side side>
-    bool bestWithin(Price limit) const {
+    [[gnu::always_inline]] bool bestWithin(Price limit) const {
         std::size_t position = window_.best<side>();
         if (position != Window::NONE) return isWithin<side>(window_.priceOf(position), limit);
 
