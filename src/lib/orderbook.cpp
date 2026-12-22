@@ -14,7 +14,7 @@
 
 namespace orderbook {
 
-// 400 MB of window
+// 512 MB of window
 static constexpr std::size_t MAX_WINDOW_SIZE = std::size_t {1} << 24;
 static constexpr std::size_t SLOT_BYTES = sizeof(detail::Level);
 
