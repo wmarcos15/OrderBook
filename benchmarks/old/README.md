@@ -1,7 +1,7 @@
 # Old benchmark results
 
 The Google Benchmark suite these results came from was removed in [#22](https://github.com/wmarcos15/OrderBook/issues/22).
-Its numbers are not comparable with the new harness described in the [main README](../../README.md#benchmarks).
+Its numbers are not comparable with the new harness described in [Benchmarks](../../docs/benchmarks.md).
 
 ### What is measured
 
@@ -288,7 +288,7 @@ the new code that work was counted as "book logic".
 
 The second engine change, and the step the pool's profile pointed to: the
 `orders_` hash map is replaced by the paged table described under
-[Design](../../README.md#core-data-structures). Nothing about the API or the behaviour
+[Design](../../docs/design.md). Nothing about the API or the behaviour
 changed, and no existing test was edited.
 
 The v2.1.0 engine and the new one were built next to each other and the full
@@ -332,7 +332,7 @@ comparison chart, once the price levels have been replaced as well.
 
 The third engine change: the array with one level per legal price is replaced
 by the window and the two maps described under
-[Design](../../README.md#core-data-structures). The API does not change. The behaviour does
+[Design](../../docs/design.md). The API does not change. The behaviour does
 in one way, which is the point: a price far from the market is no longer
 rejected, and the default band grew from 100,000 prices to every positive
 `Price`. The tests that changed are the ones about the default band and about
@@ -391,7 +391,7 @@ of many orders at one level is unchanged.
 
 **A window move is not in the table above.** In the drift scenario it is part
 of the average. Its cost for a single move is in the
-[Design](../../README.md#core-data-structures) section: about 1 µs for a typical book and
+[Design](../../docs/design.md) section: about 1 µs for a typical book and
 2.9 ms when 32,768 levels leave at once. Those figures are current behaviour, and a faster tree for the
 outside would change them.
 
