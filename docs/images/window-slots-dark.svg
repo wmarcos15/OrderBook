@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1448" height="488" viewBox="0 0 1448 488" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title">
+<title id="title">The window of 8 prices from 9,996: each price's position, slot and bit in the bid and ask bitmaps, with the maps for the prices below and above it</title>
+<rect width="1448" height="488" fill="#0d1117"/>
+<text x="64" y="84.7" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start"><tspan>Where a price lives</tspan></text>
+<text x="64" y="110.9" font-size="14" font-weight="400" fill="#9198a1" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#e6edf3">position = tick − base_</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">  ·  </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#e6edf3">slot = tick &amp; 7</tspan></text>
+<rect x="264.5" y="144.5" width="911" height="279" rx="16" fill="#24150a" stroke="#5c3415"/>
+<text x="280" y="172.2" font-size="15" font-weight="400" fill="#e6edf3" text-anchor="start"><tspan font-weight="700">Window</tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">  ·  </tspan><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">base_ = 9,996</tspan></text>
+<text x="152.0" y="204.9" font-size="14" font-weight="400" fill="#9198a1" text-anchor="middle"><tspan>position</tspan></text>
+<text x="328" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">0</text>
+<text x="440" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">1</text>
+<text x="552" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">2</text>
+<text x="664" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">3</text>
+<text x="776" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">4</text>
+<text x="888" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">5</text>
+<text x="1000" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">6</text>
+<text x="1112" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#9198a1" text-anchor="middle">7</text>
+<rect x="280.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="328.0" y="258.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-weight="700">9,996</tspan></text>
+<text x="328.0" y="280.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 4</tspan></text>
+<rect x="392.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="440.0" y="247.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">9,997</tspan></text>
+<text x="440.0" y="269.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 5</tspan></text>
+<text x="440.0" y="291.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f0883e">bids</tspan></text>
+<rect x="504.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="552.0" y="247.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">9,998</tspan></text>
+<text x="552.0" y="269.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 6</tspan></text>
+<text x="552.0" y="291.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f0883e">bids</tspan></text>
+<rect x="616.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="664.0" y="258.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-weight="700">9,999</tspan></text>
+<text x="664.0" y="280.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 7</tspan></text>
+<rect x="728.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="776.0" y="247.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">10,000</tspan></text>
+<text x="776.0" y="269.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 0</tspan></text>
+<text x="776.0" y="291.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f0883e">bids</tspan></text>
+<rect x="840.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="888.0" y="258.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-weight="700">10,001</tspan></text>
+<text x="888.0" y="280.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 1</tspan></text>
+<rect x="952.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1000.0" y="258.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-weight="700">10,002</tspan></text>
+<text x="1000.0" y="280.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 2</tspan></text>
+<rect x="1064.75" y="220.75" width="94.5" height="86.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1112.0" y="258.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-weight="700">10,003</tspan></text>
+<text x="1112.0" y="280.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#9198a1">slot 3</tspan></text>
+<rect x="64.75" y="220.75" width="174.5" height="86.5" rx="10" fill="#161b22" stroke="#e6edf3" stroke-width="1.5"/>
+<text x="152.0" y="258.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">outside_-&gt;bids</tspan></text>
+<text x="152.0" y="280.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>9,990</tspan></text>
+<rect x="1208.75" y="220.75" width="174.5" height="86.5" rx="10" fill="#161b22" stroke="#e6edf3" stroke-width="1.5"/>
+<text x="1296.0" y="258.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">outside_-&gt;asks</tspan></text>
+<text x="1296.0" y="280.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>10,006</tspan></text>
+<text x="152.0" y="338.9" font-size="14" font-weight="400" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">bids_</tspan></text>
+<rect x="280.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="328.0" y="341.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="392.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="440.0" y="341.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">1</tspan></text>
+<rect x="504.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="552.0" y="341.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">1</tspan></text>
+<rect x="616.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="664.0" y="341.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="728.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="776.0" y="341.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">1</tspan></text>
+<rect x="840.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="888.0" y="341.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="952.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1000.0" y="341.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="1064.75" y="320.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1112.0" y="341.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<text x="152.0" y="382.9" font-size="14" font-weight="400" fill="#e6edf3" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">asks_</tspan></text>
+<rect x="280.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="328.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="392.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="440.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="504.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="552.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="616.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="664.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="728.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="776.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="840.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="888.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="952.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1000.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+<rect x="1064.75" y="364.75" width="94.5" height="30.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1112.0" y="385.0" font-size="15" fill="#6e7681" text-anchor="middle"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">0</tspan></text>
+</svg>

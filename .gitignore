@@ -5,6 +5,11 @@
 !.gitignore
 !CMakeLists.txt
 !README.md
+!CHANGELOG.md
+
+# Documentation
+!docs/
+!docs/**
 
 # Source
 !src/

@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2080" height="912" viewBox="0 0 2080 912" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title">
+<title id="title">The whole book: the order table, the pool and the price levels, and the pointers between them</title>
+<rect width="2080" height="912" fill="#0d1117"/>
+<rect x="64.5" y="64.5" width="639" height="783" rx="16" fill="#0f1b2e" stroke="#1f3a66"/>
+<rect x="440.5" y="272.5" width="239" height="479" rx="16" fill="#132440" stroke="#1f3a66"/>
+<rect x="800.5" y="64.5" width="439" height="783" rx="16" fill="#0b211d" stroke="#1d4d44"/>
+<rect x="1336.5" y="64.5" width="679" height="783" rx="16" fill="#24150a" stroke="#5c3415"/>
+<text x="88" y="104.7" font-size="19" font-weight="700" fill="#6ea8fe" text-anchor="start"><tspan>Order table</tspan></text>
+<text x="88" y="130.9" font-size="14" font-weight="400" fill="#9198a1" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">OrderTable</tspan></text>
+<text x="88" y="162.2" font-size="15" font-weight="600" fill="#6ea8fe" text-anchor="start"><tspan>Directory</tspan></text>
+<rect x="88.75" y="176.75" width="158.5" height="54.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="168.0" y="209.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>page 1</tspan></text>
+<rect x="264.75" y="176.75" width="158.5" height="54.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="344.0" y="209.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>page 2</tspan></text>
+<rect x="440.75" y="176.75" width="238.5" height="54.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="560.0" y="209.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>page 3</tspan></text>
+<line x1="344" y1="232" x2="344" y2="271" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="344,279 340,271 348,271" fill="#6ea8fe"><title>From directory entry 2 to page 2</title></polygon>
+<line x1="560" y1="232" x2="560" y2="263" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="560,271 556,263 564,263" fill="#6ea8fe"><title>From directory entry 3 to page 3</title></polygon>
+<line x1="128" y1="232" x2="128" y2="623" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="128,631 124,623 132,623" fill="#6ea8fe"><title>Page 1&#x27;s memory went to the free pages</title></polygon>
+<text x="168" y="572.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#6ea8fe" text-anchor="middle">memory</text>
+<line x1="208" y1="232" x2="208" y2="508" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<line x1="207" y1="508" x2="255" y2="508" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="263,508 255,504 255,512" fill="#6ea8fe"><title>Page 1&#x27;s last orders went to the overflow</title></polygon>
+<text x="236" y="526.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#6ea8fe" text-anchor="middle">orders</text>
+<rect x="104.75" y="648.75" width="142.5" height="70.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="96.75" y="640.75" width="142.5" height="70.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="88.75" y="632.75" width="142.5" height="70.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="160.0" y="673.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Free pages</tspan></text>
+<rect x="264.75" y="280.75" width="158.5" height="62.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="344.0" y="317.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>IDs...</tspan></text>
+<rect x="264.75" y="472.75" width="158.5" height="70.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="344.0" y="513.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Overflow</tspan></text>
+<text x="456" y="298.2" font-size="15" font-weight="600" fill="#6ea8fe" text-anchor="start"><tspan>Page 3</tspan></text>
+<rect x="456.75" y="320.75" width="206.5" height="54.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="560.0" y="353.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>ID </tspan><tspan font-weight="700">12,301</tspan></text>
+<line x1="664" y1="348" x2="871" y2="348" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="879,348 871,344 871,352" fill="#6ea8fe"><title>From the table slot of ID 12,301 to the node of order 12,301</title></polygon>
+<rect x="456.75" y="480.75" width="206.5" height="54.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="560.0" y="513.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>ID </tspan><tspan font-weight="700">12,302</tspan></text>
+<line x1="664" y1="508" x2="871" y2="508" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="879,508 871,504 871,512" fill="#6ea8fe"><title>From the table slot of ID 12,302 to the node of order 12,302</title></polygon>
+<rect x="456.75" y="640.75" width="206.5" height="54.5" rx="10" fill="#161b22" stroke="#6ea8fe" stroke-width="1.5"/>
+<text x="560.0" y="673.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>ID </tspan><tspan font-weight="700">12,303</tspan></text>
+<line x1="664" y1="668" x2="871" y2="668" stroke="#6ea8fe" stroke-width="2" stroke-linecap="round"/>
+<polygon points="879,668 871,664 871,672" fill="#6ea8fe"><title>From the table slot of ID 12,303 to the node of order 12,303</title></polygon>
+<text x="560.0" y="720.6" font-size="19" font-weight="400" fill="#9198a1" text-anchor="middle"><tspan>…</tspan></text>
+<text x="824" y="104.7" font-size="19" font-weight="700" fill="#3fc1a8" text-anchor="start"><tspan>Pool</tspan></text>
+<text x="824" y="130.9" font-size="14" font-weight="400" fill="#9198a1" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">Pool&lt;OrderNode&gt;</tspan></text>
+<text x="824" y="162.2" font-size="15" font-weight="600" fill="#3fc1a8" text-anchor="start"><tspan>Free nodes</tspan></text>
+<text x="848" y="208.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">free_</text>
+<line x1="872" y1="204" x2="887" y2="204" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="895,204 887,200 887,208" fill="#3fc1a8"><title>From the pool to its first free node</title></polygon>
+<rect x="896.75" y="176.75" width="86.5" height="54.5" rx="10" fill="#161b22" stroke="#3fc1a8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="940.0" y="209.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>empty</tspan></text>
+<rect x="1016.75" y="176.75" width="86.5" height="54.5" rx="10" fill="#161b22" stroke="#3fc1a8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1060.0" y="209.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>empty</tspan></text>
+<rect x="1136.75" y="176.75" width="86.5" height="54.5" rx="10" fill="#161b22" stroke="#3fc1a8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1180.0" y="209.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>empty</tspan></text>
+<line x1="984" y1="204" x2="1007" y2="204" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1015,204 1007,200 1007,208" fill="#3fc1a8"><title>From a free node to the next free node</title></polygon>
+<line x1="1104" y1="204" x2="1127" y2="204" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1135,204 1127,200 1127,208" fill="#3fc1a8"><title>From a free node to the next free node</title></polygon>
+<rect x="880.75" y="304.75" width="278.5" height="86.5" rx="10" fill="#161b22" stroke="#3fc1a8" stroke-width="1.5"/>
+<text x="1020.0" y="342.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Order 12,301</tspan></text>
+<text x="1020.0" y="364.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>buy 100 @ 10,000</tspan></text>
+<rect x="880.75" y="464.75" width="278.5" height="86.5" rx="10" fill="#161b22" stroke="#3fc1a8" stroke-width="1.5"/>
+<text x="1020.0" y="502.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Order 12,302</tspan></text>
+<text x="1020.0" y="524.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>buy 250 @ 10,000</tspan></text>
+<rect x="880.75" y="624.75" width="278.5" height="86.5" rx="10" fill="#161b22" stroke="#3fc1a8" stroke-width="1.5"/>
+<text x="1020.0" y="662.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Order 12,303</tspan></text>
+<text x="1020.0" y="684.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>buy 50 @ 10,000</tspan></text>
+<line x1="973" y1="392" x2="973" y2="455" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="973,463 969,455 977,455" fill="#3fc1a8"><title>From order 12,301 to order 12,302, its next</title></polygon>
+<line x1="1067" y1="464" x2="1067" y2="401" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1067,393 1071,401 1063,401" fill="#3fc1a8"><title>From order 12,302 back to order 12,301, its prev</title></polygon>
+<text x="941" y="432.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">next</text>
+<text x="1099" y="432.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">prev</text>
+<line x1="973" y1="552" x2="973" y2="615" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="973,623 969,615 977,615" fill="#3fc1a8"><title>From order 12,302 to order 12,303, its next</title></polygon>
+<line x1="1067" y1="624" x2="1067" y2="561" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1067,553 1071,561 1063,561" fill="#3fc1a8"><title>From order 12,303 back to order 12,302, its prev</title></polygon>
+<text x="941" y="592.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">next</text>
+<text x="1099" y="592.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">prev</text>
+<line x1="1160" y1="363" x2="1391" y2="363" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1399,363 1391,359 1391,367" fill="#3fc1a8"><title>From order 12,301 to its level, 10,000</title></polygon>
+<line x1="1160" y1="508" x2="1391" y2="508" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1399,508 1391,504 1391,512" fill="#3fc1a8"><title>From order 12,302 to its level, 10,000</title></polygon>
+<line x1="1160" y1="683" x2="1391" y2="683" stroke="#3fc1a8" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1399,683 1391,679 1391,687" fill="#3fc1a8"><title>From order 12,303 to its level, 10,000</title></polygon>
+<line x1="1400" y1="333" x2="1169" y2="333" stroke="#f0883e" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1161,333 1169,337 1169,329" fill="#f0883e"><title>From level 10,000 to order 12,301, the head of its queue</title></polygon>
+<line x1="1400" y1="653" x2="1169" y2="653" stroke="#f0883e" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1161,653 1169,657 1169,649" fill="#f0883e"><title>From level 10,000 to order 12,303, the tail of its queue</title></polygon>
+<text x="1280" y="317.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#f0883e" text-anchor="middle">head</text>
+<text x="1280" y="387.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">level</text>
+<text x="1280" y="492.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">level</text>
+<text x="1280" y="637.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#f0883e" text-anchor="middle">tail</text>
+<text x="1280" y="707.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#3fc1a8" text-anchor="middle">level</text>
+<text x="1360" y="104.7" font-size="19" font-weight="700" fill="#f0883e" text-anchor="start"><tspan>Price levels</tspan></text>
+<text x="1360" y="130.9" font-size="14" font-weight="400" fill="#9198a1" text-anchor="start"><tspan font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace">PriceLevels</tspan></text>
+<rect x="1704.75" y="92.75" width="246.5" height="54.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="1828.0" y="125.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Outside the window</tspan></text>
+<rect x="1400.75" y="288.75" width="198.5" height="438.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="1500.0" y="502.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Level 10,000</tspan></text>
+<text x="1500.0" y="524.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>400 units, 3 orders</tspan></text>
+<line x1="1500" y1="760" x2="1500" y2="737" stroke="#f0883e" stroke-width="2" stroke-linecap="round"/>
+<polygon points="1500,729 1504,737 1496,737" fill="#f0883e"><title>From the bid index to level 10,000, the best bid</title></polygon>
+<text x="1532" y="748.5" font-size="13" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" fill="#f0883e" text-anchor="middle">best</text>
+<rect x="1400.75" y="760.75" width="198.5" height="54.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="1500.0" y="793.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan font-weight="700">Bid index</tspan></text>
+<circle cx="1820" cy="430" r="130" fill="none" stroke="#3d2410" stroke-width="44"/>
+<rect x="1648.75" y="412.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#f0883e" stroke-width="1.5"/>
+<text x="1690.0" y="435.0" font-size="15" fill="#e6edf3" text-anchor="middle"><tspan>10,000</tspan></text>
+<rect x="1686.75" y="320.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1728.0" y="343.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>10,001</tspan></text>
+<rect x="1778.75" y="282.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1820.0" y="305.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>10,002</tspan></text>
+<rect x="1870.75" y="320.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1912.0" y="343.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>…</tspan></text>
+<rect x="1908.75" y="412.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1950.0" y="435.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>…</tspan></text>
+<rect x="1870.75" y="504.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1912.0" y="527.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>…</tspan></text>
+<rect x="1778.75" y="542.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1820.0" y="565.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>9,998</tspan></text>
+<rect x="1686.75" y="504.75" width="82.5" height="34.5" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1728.0" y="527.0" font-size="15" fill="#9198a1" text-anchor="middle"><tspan>9,999</tspan></text>
+<line x1="1648" y1="412" x2="1600" y2="288" stroke="#f0883e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<line x1="1648" y1="448" x2="1600" y2="728" stroke="#f0883e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1820.0" y="422.2" font-size="15" font-weight="600" fill="#f0883e" text-anchor="middle"><tspan>Window</tspan></text>
+<text x="1820.0" y="446.1" font-size="13" font-weight="400" fill="#9198a1" text-anchor="middle"><tspan>a ring of levels</tspan></text>
+</svg>
