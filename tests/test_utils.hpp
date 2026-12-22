@@ -44,6 +44,14 @@ inline void expectOrderRejected(const OrderResult& result, RejectReason reason, 
     EXPECT_TRUE(result.selfTradeCancelledIDs.empty());
 }
 
+inline void expectOrderRejected(const CancelResult& result, RejectReason reason, OrderID orderID) {
+    EXPECT_EQ(result.orderID, orderID);
+    EXPECT_EQ(result.state, OrderState::rejected);
+    EXPECT_EQ(result.rejectReason, reason);
+    EXPECT_EQ(result.cancelReason, CancelReason::none);
+    EXPECT_EQ(result.filledQuantity, 0u);
+}
+
 constexpr Side otherSide(Side side) {
     return (side == Side::buy) ? Side::sell : Side::buy;
 }

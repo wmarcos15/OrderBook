@@ -49,7 +49,7 @@ protected:
         return book_.modifyOrder(id, at(price), quantity);
     }
 
-    OrderResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
+    CancelResult cancel(OrderID id, CancelReason reason = CancelReason::requested) {
         return book_.cancelOrder(id, reason);
     }
 

@@ -349,17 +349,17 @@ OrderResult OrderBook::addMarketOrder(OwnerID owner, Side side, Quantity qty) {
     unstore(node);
 }
 
-OrderResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
+CancelResult OrderBook::cancelOrder(OrderID orderID, CancelReason reason) {
     assert(reason != CancelReason::none);
 
     // A moved-from book has an empty table, so it finds nothing
     detail::OrderNode* node = orders_.find(orderID);
-    if (node == nullptr) return rejected(RejectReason::unknownOrder, orderID);
+    if (node == nullptr)
+        return {.orderID = orderID, .state = OrderState::rejected, .rejectReason = RejectReason::unknownOrder};
 
     const Order& order = node->order;
     Quantity filled = order.getStartQuantity() - order.getRemainingQuantity();
-    OrderResult result {.orderID = orderID, .filledQuantity = filled, .state = OrderState::cancelled,
-        .cancelReason = reason};
+    CancelResult result {.orderID = orderID, .filledQuantity = filled, .cancelReason = reason};
 
     if (config_.feed) announceCancelled(order, reason);
     removeNode(node);

@@ -161,6 +161,14 @@ private:
         if (!expected.selfTradeCancelledIDs.empty()) ++counts_.cancelledOldest;
     }
 
+    void compare(const CancelResult& actual, const CancelResult& expected) {
+        ASSERT_EQ(actual.orderID, expected.orderID);
+        ASSERT_EQ(actual.state, expected.state);
+        ASSERT_EQ(actual.cancelReason, expected.cancelReason);
+        ASSERT_EQ(actual.rejectReason, expected.rejectReason);
+        ASSERT_EQ(actual.filledQuantity, expected.filledQuantity);
+    }
+
     void addOrder() {
         int roll = pick(0, 99);
         OrderType type = (roll < 64) ? OrderType::GTC : (roll < 85) ? OrderType::IOC : OrderType::FOK;
@@ -188,7 +196,7 @@ private:
 
         CancelReason reason = chance(50) ? CancelReason::requested : CancelReason::expired;
 
-        OrderResult expected = reference_.cancel(id, reason);
+        CancelResult expected = reference_.cancel(id, reason);
         compare(book_.cancelOrder(id, reason), expected);
         ASSERT_EQ(book_.getOrder(id), nullptr);
     }

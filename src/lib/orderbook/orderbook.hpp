@@ -54,7 +54,7 @@ private:
     // Throws logic_error if the price is legal, which means the book has been moved from
     RejectReason rejectionOf(Price price) const;
 
-    // The ID is 0 for an add, which uses none
+    // For an add or a modify. The ID is 0 for an add, which uses none
     static OrderResult rejected(RejectReason reason, OrderID orderID = 0);
 
     inline bool isLegal(Price price) const;
@@ -212,7 +212,7 @@ public:
 
     OrderResult addOrder(OwnerID owner, OrderType type, Side side, Price price, Quantity qty);
     OrderResult addMarketOrder(OwnerID owner, Side side, Quantity qty);
-    OrderResult cancelOrder(OrderID orderID, CancelReason reason = CancelReason::requested);
+    CancelResult cancelOrder(OrderID orderID, CancelReason reason = CancelReason::requested);
     OrderResult modifyOrder(OrderID orderID, Price newPrice, Quantity newQty);
 };
 
