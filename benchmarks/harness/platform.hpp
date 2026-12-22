@@ -88,6 +88,7 @@ inline Counters processCounters() {
 }
 
 // thread_selfcounts is a private call: found with dlsym, and the ticks fallback is used when it is missing
+// or counts no cycles, as on Intel virtual machines
 inline SelfCounts selfCounts() {
 #ifdef __APPLE__
     using SelfCountsFn = int (*)(int, void*, std::size_t);
@@ -95,7 +96,7 @@ inline SelfCounts selfCounts() {
 
     if (fn) {
         std::uint64_t values[2] {};
-        if (fn(1, values, sizeof values) == 0) return {values[0], values[1], true};
+        if (fn(1, values, sizeof values) == 0 && values[1] != 0) return {values[0], values[1], true};
     }
 #endif
     return {0, ticks(), false};
